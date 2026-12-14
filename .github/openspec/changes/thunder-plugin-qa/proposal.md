@@ -22,7 +22,7 @@ automatically.
 - Keeps all affected files in sync atomically: YAML + prompt + README + spec
 
 **Plugin checkpoint validation (`/thunder-plugin-review`)**
-- 85 unified rules numbered sequentially (rule_01 to rule_85)
+- 92 unified rules numbered sequentially (rule_01 to rule_92)
 - Each rule: read code semantically -> decide pass/fail -> cite exact line on failure
 - Phases: Module Structure, Code Style, Class Registration, Lifecycle, Implementation,
   COM Interface Rules, Out-of-Process, Configuration, CMake, General
@@ -46,10 +46,10 @@ automatically.
 **Setup script** (Python cross-platform)
 - `setup-prompts.py` registers prompt files with VS Code via `chat.promptFilesLocations` in settings.json
 - Works on Windows, macOS, and Linux (stdlib only, no dependencies)
-- Safe: creates timestamped backup, preserves existing settings, idempotent
+- Safe: creates timestamped backup, preserves existing settings, idempotent; never rewrites a settings.json it cannot parse as plain JSON (prints the entry to add by hand instead)
 
 **YAML rule definitions** (loaded by prompts at runtime, not embedded)
-- `thunder-plugin-rules.yaml` — 85 unified rules (v3.3.0)
+- `thunder-plugin-rules.yaml` — 92 unified rules (v3.11.0)
 - `thunder-interface-rules.yaml` — 19 interface rules (v3.2.2)
 
 **Review reports** (HTML, generated after each review run)
@@ -73,7 +73,7 @@ automatically.
 Use VS Code `.prompt.md` files as slash commands. Each prompt loads its YAML
 rule definitions at runtime so rules can be updated without touching prompt
 logic. Plugin validation uses semantic code review: read code as a human
-developer and reason about meaning. All 85 rules produce the same unified
+developer and reason about meaning. All 92 rules produce the same unified
 output format — no distinction between "automated" and "manual" in the report.
 
 All checkpoint verification uses semantic reasoning — the validator reads code
@@ -94,12 +94,17 @@ ThunderTools/PluginQualityAdvisor/
 ├── setup-prompts.py           (cross-platform, Python 3)
 ├── exempt_manager.py          (standalone local exemption CLI)
 ├── Exemptions/                (runtime-created, git-ignored local state)
+├── Update-Template-Guide/
+│   ├── plugin-rule-template-guide.md
+│   └── interface-rule-template-guide.md
 ├── Prompts/
 │   ├── thunder-plugin-review.prompt.md
 │   ├── thunder-interface-review.prompt.md
 │   ├── thunder-generate-plugin.prompt.md
 │   ├── thunder-plugin-rule-manager.prompt.md
-│   └── thunder-interface-rule-manager.prompt.md
+│   ├── thunder-interface-rule-manager.prompt.md
+│   ├── thunder-plugin-rule-catalog.prompt.md
+│   └── thunder-interface-rule-catalog.prompt.md
 ├── rules/
 │   ├── thunder-plugin-rules.yaml
 │   └── thunder-interface-rules.yaml

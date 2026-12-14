@@ -2,12 +2,12 @@
 
 This prompt performs **semantic code review** - reading plugin source code as a human developer and reasoning about its meaning.
 
-**Phase checkpoint rules (38):** Each uses a bounded yes/no query on a specific code block.
+**Phase checkpoint rules (40: rule_01–rule_38, rule_85 and rule_92):** Each uses a bounded yes/no query on a specific code block.
 
 ❌ Open-ended (never do this): "Check this file for issues"
 ✅ Bounded (always this): "Is AddRef() called on the stored IShell* pointer immediately after assignment in Initialize()?"
 
-**Holistic rules (46):** Each requires holistic analysis - understanding control flow, ownership, lifecycle, and threading across multiple code paths. Cannot be reduced to a single bounded query.
+**Holistic rules (52: rule_39–rule_84 and rule_86–rule_91):** Each requires holistic analysis - understanding control flow, ownership, lifecycle, and threading across multiple code paths. Cannot be reduced to a single bounded query.
 
 ---
 
@@ -62,13 +62,13 @@ Examples:
 
 ### Step 1 - Load Rules
 
-Load `PluginQualityAdvisor/rules/thunder-plugin-rules.yaml`, resolved relative to the `PluginQualityAdvisor` folder this prompt file itself lives in (the folder registered via `chat.promptFilesLocations`) — **not** via a workspace-wide file search. The plugin/interface source repo open in the current workspace does not contain the `PluginQualityAdvisor` tool folder; searching for it there will always return no matches even though the file exists. Read the file **in full** — start to end. Actually check for the file at that location rather than assuming; if, after genuinely checking there, it is not there, do not fabricate or recall rule content from memory — stop and report to the user that `thunder-plugin-rules.yaml` could not be found, rather than proceeding with assumed rules. This file contains all 85 rules:
-- `phase_1_checkpoints` through `phase_8_checkpoints` - 39 rules with bounded queries (including `rule_85`, appended after `rule_84` in `phase_7_checkpoints`)
-- `general_rules` - 46 holistic rules across 8 sub-phases (rule_39 to rule_84)
+Load `PluginQualityAdvisor/rules/thunder-plugin-rules.yaml`, resolved relative to the `PluginQualityAdvisor` folder this prompt file itself lives in (the folder registered via `chat.promptFilesLocations`) — **not** via a workspace-wide file search. The plugin/interface source repo open in the current workspace does not contain the `PluginQualityAdvisor` tool folder; searching for it there will always return no matches even though the file exists. Read the file **in full** — start to end. Actually check for the file at that location rather than assuming; if, after genuinely checking there, it is not there, do not fabricate or recall rule content from memory — stop and report to the user that `thunder-plugin-rules.yaml` could not be found, rather than proceeding with assumed rules. This file contains all 92 rules:
+- `phase_1_checkpoints` through `phase_8_checkpoints` - 40 rules with bounded queries (including `rule_85` and `rule_92`, appended after `rule_37` in `phase_7_checkpoints`)
+- `general_rules` - 52 holistic rules across 8 sub-phases (rule_39 to rule_84, plus `rule_86` to `rule_91` appended at the end of `general_rules`)
 
-**CRITICAL:** Confirm you have loaded ALL rules up to rule_85 before starting the review. If the YAML reading was truncated or incomplete, continue reading until you reach the end. Do NOT start reviewing code until all 85 rules are loaded. Every rule must be evaluated — never skip a rule because it seems low-value or unlikely to apply.
+**CRITICAL:** Confirm you have loaded ALL rules up to rule_91 (the last entry in the file; `rule_92` sits in `phase_7_checkpoints`) before starting the review. If the YAML reading was truncated or incomplete, continue reading until you reach the end. Do NOT start reviewing code until all 92 rules are loaded. Every rule must be evaluated — never skip a rule because it seems low-value or unlikely to apply.
 
-**Mandatory gate:** Before proceeding to Step 2, state: "Rules loaded: [N]. Last rule ID loaded: [rule_id]." If N < 85, re-read the YAML from the truncation point before continuing.
+**Mandatory gate:** Before proceeding to Step 2, state: "Rules loaded: [N]. Last rule ID loaded: [rule_id]." If N < 92, re-read the YAML from the truncation point before continuing.
 
 All rules produce the same output format. There is no distinction between "phase checkpoint" and "holistic" in the report.
 
@@ -76,9 +76,12 @@ All rules produce the same output format. There is no distinction between "phase
 
 **Do not assume this file is missing — actually check.** Read `PluginQualityAdvisor/Exemptions/thunder-plugin-exemptions.local.yaml`, resolved relative to the `PluginQualityAdvisor` folder this prompt file lives in (the same folder as the rules YAML in Step 1) — **not** via a workspace-wide file search. The plugin source repo open in the current workspace does not contain the `PluginQualityAdvisor` tool folder; searching for `Exemptions/...` there will always return no matches even when the file exists. Perform a real file check at that resolved location and, if it exists, actually open and read its full contents — do not skip this step or default to "not found" because the file is commonly absent on a fresh clone. If the `Exemptions/` folder or the file genuinely does not exist at that location, do **not** create it — simply treat all rules as not exempted and continue. This is expected on a fresh clone or first-ever use (the file is git-ignored, personal, local-only, and nothing is pre-seeded ahead of time) and is not an error.
 
-Resolve which of the 85 rules are exempted **for `{PluginName}`**: an entry applies if its `rule_id` (or every rule in its `phase`/`category`) matches, AND its `scope` is `"global"` OR includes `{PluginName}` by name.
+Resolve which of the 92 rules are exempted **for `{PluginName}`**: an entry applies if its selector matches, AND its `scope` is `"global"` OR includes `{PluginName}` by name. Selectors match as follows:
+- `rule_id: "rule_14"` → exactly that rule.
+- `phase: "phase_6"` → every rule listed under the YAML section `phase_6_checkpoints` (the selector is the section name without the `_checkpoints` suffix; `phase_6_checkpoints` is also accepted). It does **not** match against a rule's own `phase:` field (e.g. `"configuration"`).
+- `category: "concurrency"` → every rule in `general_rules` whose `category:` field equals that value.
 
-**CRITICAL — Exemption ≠ Skip:** this step only builds a lookup table for later. It does **not** remove any rule from execution. Every one of the 85 rules is still executed in Step 3, in full, exactly as if this file did not exist. Exemption status is consulted **only once**, after a rule's effective status (post-JUDGE) has already been decided — see "Exemption Check" below. Do not let a rule's exempted status influence how thoroughly it is checked.
+**CRITICAL — Exemption ≠ Skip:** this step only builds a lookup table for later. It does **not** remove any rule from execution. Every one of the 92 rules is still executed in Step 3, in full, exactly as if this file did not exist. Exemption status is consulted **only once**, after a rule's effective status (post-JUDGE) has already been decided — see "Exemption Check" below. Do not let a rule's exempted status influence how thoroughly it is checked.
 
 ### Step 2 - Identify Plugin Files
 
@@ -120,7 +123,7 @@ If not found: Ask user for location.
 - `namespace WPEFramework` → **pre-Thunder 5.0** plugin
 - `namespace Thunder` → **Thunder 5.0+** plugin
 
-**Completeness sweep — after applying all 85 rules, perform these explicit checks across ALL files:**
+**Completeness sweep — after applying all 92 rules, perform these explicit checks across ALL files:**
 
 > **Semantic reasoning still applies to every sweep match.** The sweep ensures patterns are not *missed* — it does not bypass the JUDGE step. Each match found below must be evaluated in full context before being reported: test files, generated code, comments, string literals, and platform-specific shims may make a pattern acceptable. Apply the same understand-first, reason-in-context logic as for all other rules.
 
@@ -134,11 +137,12 @@ If not found: Ask user for location.
 - **rule_54** (Core::ERROR_* return values): search for `return 0;` and `return 1;` inside every method whose return type is `uint32_t` or `Core::hresult` — flag each raw integer return
 - **rule_55** (Event constants): search every file for `Notify(_T("` or `Notify("` — flag every inline string event name that is not a named constant
 - **rule_63** (hresult return values checked): scan all calls to `Core::hresult`-returning methods — confirm the return value is stored and tested, not silently discarded
-- **rule_70** (No printf): search for `printf(`, `fprintf(`, `sprintf(`, `snprintf(` in every file including helper headers
+- **rule_70** (TRACE-only logging): search every file, including shared helper headers, for logging that is not `TRACE`/`TRACE_GLOBAL`/`TRACE_DURATION`/`TRACE_L1`–`TRACE_L5` — direct console output (`printf(`, `vprintf(`, `fprintf(stdout`/`fprintf(stderr`, `vfprintf(`, `fputs(`/`putchar(` to stdout/stderr, `write(1,`/`write(2,`, `std::cout`, `std::cerr`), `SYSLOG(`, `LOGINFO(`, `LOGERR(`, `LOGWARN(`, `LOGDBG(`, `*LOG_*(` plugin macro families, `syslog(`, `RDK_LOG(`, `g_message(`/`g_print(`/`g_warning(`, `std::clog`, `puts(`, `perror(` — follow each macro into its definition; report one finding per mechanism. `sprintf(`/`snprintf(` only format a buffer and are NOT logging.
 - **rule_73** (PluginSmartInterfaceType): list all member variables that are raw `I*` pointers to another plugin's interface, or use `RPC::SmartInterfaceType` — each should use `PluginSmartInterfaceType`
-- **rule_74** (WorkerPool): list all uses of `std::thread`, `pthread_create`, or similar raw thread spawning — each should use `Core::WorkerPool` instead
+- **rule_74** (WorkerPool): list all uses of `std::thread`, `pthread_create`, or similar raw thread spawning — each should use `Core::WorkerPool` instead; additionally search every file for `.detach(` and `pthread_detach(` and flag EVERY detached thread, one finding per site, with no exceptions (for each, also check rule_61: does anything guarantee the thread ends before `Deinitialize()` returns?)
 - **rule_83** (No heavy work in Initialize): from `Initialize()` and `Configure()`, follow every function call one level deep and check whether any called function contains a loop with `sleep`, `usleep`, `std::this_thread::sleep`, a retry counter, or a blocking I/O call
 - **rule_40** (Copyright header): check the first 15 lines of every `.h` and `.cpp` file — flag any file that does not contain an Apache 2.0 copyright header
+- **rule_24 / rule_29** (No JSON-RPC registration in the constructor): read every plugin constructor body (and any helper base class constructor in the reviewed code, e.g. `AbstractPlugin`) for `Register<`, `Property<`, `::Register(*this`, `RegisterAll(` or `registerMethod(` — flag each under both rules; registration belongs in `Initialize()`
 - **rule_12** (No delete this): search every `.cpp` file for `delete this` — flag every occurrence; plugin lifetime is framework-managed
 - **rule_71** (No ILocalDispatcher): search every file for `ILocalDispatcher` — flag every usage; ILocalDispatcher bypasses security token validation
 - **rule_76** (No IController::Persist): search every file for `->Persist(` — flag every call; Persist() is disabled in non-debug builds
@@ -148,6 +152,13 @@ If not found: Ask user for location.
 - **rule_81** (Core::GetEnvironment): search every file for `getenv(`, `setenv(`, `putenv(` — flag each; use `Core::GetEnvironment()` / `Core::SetEnvironment()` instead
 - **rule_82** (No sleep anywhere): search every file for `sleep(`, `usleep(`, `std::this_thread::sleep_for(`, `std::this_thread::sleep_until(` — flag every occurrence, not just inside Initialize()
 - **rule_85** (JSON-RPC Definitions Library Linked): search every plugin source file for `#include` lines matching `interfaces/json/J*.h`, `interfaces/json/JsonData_*.h`, `qa_interfaces/json/*`, or `example_interfaces/json/*` — if any are found, check CMakeLists.txt for `find_package(${NAMESPACE}Definitions REQUIRED)` and a `target_link_libraries` call linking `${NAMESPACE}Definitions::${NAMESPACE}Definitions` (or an equivalent `WPEFrameworkDefinitions` compatibility shim)
+- **rule_92** (Thunder libraries linked for included headers): list every `#include` of a Thunder header in every source and header file (including `Module.h` and includes under `#if`) — for each one outside `core/`, `com/`, `messaging/`, `plugins/`, `tracing/` and `interfaces/I*.h` (e.g. `websocket/`, `cryptalgo/`, `localtracer/`, `privilegedrequest/`, `processcontainers/`, `bluetooth/`, `definitions/`, `cryptography/`, `securityagent/`), check that CMakeLists.txt links the providing library to the target that compiles the file, not only `find_package`s it
+- **rule_86** (No RPC client loopback to Thunder): search every file for `CommunicatorClient`, `JSONRPC::LinkType`, and `JSONRPC::SmartLinkType` — for each match, decide from context whether it is plugin code (no `main()`) opening a link back to Thunder's own endpoint to reach another plugin (flag), a standalone program or a link to a different server (do not flag), or an address that cannot be resolved from the code (report downgraded to WARNING)
+- **rule_87** (Subsystems instead of a provider plugin): search every file for `isConnectedToInternet`, `IsConnectedToInternet`, `getInternetConnectionState`, `onInternetStatusChange`, `onConnectionStatusChanged`, `"org.rdk.Network`, `"org.rdk.NetworkManager`, `INetworkManager`, and activation checks on a provider callsign — for each, decide whether the plugin uses the provider only to learn availability (suggest a `precondition` / `IsActive()` on the subsystem; RDK NetworkManager provides `INTERNET` only) or uses real provider features (do not flag); also check that every `ISubSystem::Set(X)` call has X in the plugin's `Metadata<>` Controls
+- **rule_88** (Acquired-but-unused COM interfaces): list every COM interface member the plugin stores (results of `QueryInterface<`, `QueryInterfaceByCallsign<`, `Root<`, `Acquire<`) and every read of it — flag each one whose only uses are a nullptr check and `Release()`; for each `QueryInterface<T>()` on an object whose class is in the reviewed code (e.g. the `Root<>()` implementation), check that class's interface map really contains T (e.g. `QueryInterface<PluginHost::IPlugin>()` on a non-plugin implementation always returns nullptr)
+- **rule_89** (Mutex unlocked only by the locking thread): search every file for `std::mutex`, `std::recursive_mutex`, `pthread_mutex_`, `CriticalSection`, `.unlock(` and `.Unlock(` — for every lock, find each matching unlock and check whether it can run on another thread (inside a lambda/completion handler, timer, WorkerPool job, notification, or after the locking function has returned); flag each one, and flag comments claiming `std::mutex` may be unlocked from another thread
+- **rule_90** (Single Root() with complete OOP handling): search every file for `->Root<` — if there is more than one call that can run in the same activation, or several calls share one connection-id variable, flag it; for any `Root<` use, check that the class implements `RPC::IRemoteConnection::INotification` and `Initialize()` calls `service->Register()` with it (a `Deactivated()` method alone is never called), and that `Deinitialize()` terminates every connection; evaluate this even when the plugin's config is in-process today
+- **rule_91** (No activating other plugins): search every file for `->Activate(`, `QueryInterfaceByCallsign<PluginHost::IShell>`, `ILifeTime`, `activatePlugin`, `"activate"` and `Controller.1` — follow each helper into its definition, and flag every path that starts another plugin over COM-RPC or JSON-RPC (not the plugin's own IShell, not a JSON-RPC method the plugin registers under that name); note whether it is reached from `Initialize()` and whether the caller waits without a timeout
 ---
 
 ## CRITICAL FILE SCOPING RULES
@@ -248,7 +259,7 @@ Followed by a note pointing to the full report file.
 | 2 | ⚠️ WARNING | Dictionary.cpp | 108 | NULL used as null pointer |
 | 3 | 💡 SUGGESTION | Module.h | 1 | MODULE_NAME missing Plugin_ prefix |
 
-📄 Full report: `PluginQualityAdvisor/Reports/plugin/Dictionary_2026-07-16.md`
+📄 Full report: `PluginQualityAdvisor/Reports/plugin/Dictionary_2026-07-16.html`
 ```
 
 ### Status Symbols
@@ -294,7 +305,7 @@ End chat output with, **if there are no exempted findings**:
 1. Load `thunder-plugin-rules.yaml` at the start of every review run - rules may have been updated
 2. Never embed rule data in this prompt - always load from YAML at runtime
 3. If a plugin is not found, search the entire workspace before asking the user
-4. Total: 85 rules (rule_01 to rule_85), all sequential, all producing unified output
+4. Total: 92 rules (rule_01 to rule_92), all sequential, all producing unified output
 5. Rule IDs in reports use the format `rule_XX` - no phase prefixes
 
 ## Command Examples
@@ -368,7 +379,7 @@ If git is unavailable, use `unknown`.
 **Plugin:** {PluginName}  
 **Repo:** {plugin-repo-url}  
 **Branch:** {plugin-branch} | **Commit:** {plugin-sha}  
-**Total Rules:** 85 | **Passed:** N | **Failed:** N | **Skipped:** N | **Exempted:** N
+**Total Rules:** 92 | **Passed:** N | **Failed:** N | **Skipped:** N | **Exempted:** N
 
 ---
 
@@ -489,8 +500,8 @@ level of brevity as the main Issue Summary table's Issue column, not a restateme
 
 **CRITICAL — numbering order (read this before assigning any Issue No.):** Issue numbers MUST be
 assigned **after** sorting, never during rule evaluation. The correct sequence is:
-1. Evaluate all 85 rules and collect every non-exempted failure (VIOLATION/WARNING/SUGGESTION), in
-   whatever order they were checked (typically rule_01 → rule_85).
+1. Evaluate all 92 rules and collect every non-exempted failure (VIOLATION/WARNING/SUGGESTION), in
+   whatever order they were checked (typically rule_01 → rule_92).
 2. **Sort that entire collected list by severity — VIOLATIONS first, then WARNINGS, then SUGGESTIONS**
    — before writing anything to the report.
 3. **Only then** walk the sorted list top to bottom and assign `Issue 1`, `Issue 2`, `Issue 3`, ...
@@ -512,7 +523,7 @@ final sorted position — never four numbers that drift apart.
 - If severity was downgraded (JUDGE step), add a **"Note:"** paragraph after the fix explaining why
 - After Detailed Findings, include a **Skipped Rules** table listing rules that were not applicable and why
 - After Skipped Rules, include an **Exempted Findings** section for any rule that failed but is exempted for `{PluginName}` (see Exemption Check) — a table only, one short row per finding (rule, status, file, line, one-line issue description); no per-finding detail block, and no Exemption Reason column (exemptions have no reason field). Omit this section entirely if there are none — never render it empty
-- Exempted findings are never counted in **Failed** in the header — they have their own **Exempted** count instead, and `Passed + Failed + Skipped + Exempted` must equal 85
+- Exempted findings are never counted in **Failed** in the header — they have their own **Exempted** count instead, and `Passed + Failed + Skipped + Exempted` must equal 92
 - UTF-8 encoding, LF line endings
 
 **If no blocking issues found and no exempted findings either** (a true clean run), generate:
@@ -524,7 +535,7 @@ final sorted position — never four numbers that drift apart.
 **Plugin:** {PluginName}  
 **Repo:** {plugin-repo-url}  
 **Branch:** {plugin-branch} | **Commit:** {plugin-sha}  
-**Total Rules:** 85 | **Passed:** N | **Failed:** 0 | **Skipped:** N | **Exempted:** 0
+**Total Rules:** 92 | **Passed:** N | **Failed:** 0 | **Skipped:** N | **Exempted:** 0
 
 ✅ All rules passed - no issues found.
 ```

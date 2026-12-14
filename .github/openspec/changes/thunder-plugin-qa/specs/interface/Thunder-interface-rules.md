@@ -109,7 +109,7 @@ Thunder COM interfaces must follow the correct declaration shape:
 2. Verify inheritance is 'virtual public Core::IUnknown'
 3. Verify a nested enum contains ID = RPC::ID_*
 4. Verify all methods are pure virtual (= 0)
-5. If any fails → VIOLATION
+5. If any fails → WARNING
 
 **Violation Pattern:** Interface missing EXTERNAL macro, wrong inheritance, missing ID enum, or non-pure-virtual methods
 
@@ -212,7 +212,7 @@ implementing class, not in the interface.
 2. No method may have a body (even {})
 3. No static methods allowed in interfaces
 4. No non-virtual methods (constructors, operators excepted)
-5. If any violation → VIOLATION
+5. If any of the above is broken → WARNING
 
 **Violation Pattern:** Non-pure-virtual method, inline implementation, or static method in COM interface
 
@@ -248,22 +248,24 @@ error reporting where applicable.
 Exceptions:
 - Notification/event methods (methods in interfaces tagged with @event, such as
   INotification or ICallback) MUST return void, not Core::hresult.
-- Legacy/old interfaces (pre-Thunder 5.0) may not adhere to this rule.
+- Legacy/old interfaces (pre-Thunder 5.0, namespace WPEFramework) are out of scope for this
+  rule: they correctly use uint32_t and are not flagged.
 
 **Extraction Logic:**
 
-1. Read all interface method declarations
-2. Note which methods are under a @json-tagged interface or have @json annotations
-3. Identify notification/event interfaces (tagged with @event)
-4. Check the return type of each method
+1. Determine the Thunder version: namespace WPEFramework → pre-5.0; namespace Thunder → 5.0+
+2. Read all interface method declarations
+3. Note which methods are under a @json-tagged interface or have @json annotations
+4. Identify notification/event interfaces (tagged with @event)
+5. Check the return type of each method
 
 **Verification Logic:**
 
-1. For interfaces tagged with @json (or in Thunder 5.0+ contexts), all methods must return Core::hresult
-2. Exception: methods in @event-tagged notification interfaces MUST return void
-3. Void return types are not allowed for non-notification JSON-RPC methods
-4. Custom return types (not Core::hresult) for non-status purposes are not allowed — use @out parameters instead
-5. Legacy interfaces (pre-Thunder 5.0) may not comply — flag as warning, not violation
+1. If the interface is pre-Thunder 5.0 (namespace WPEFramework) → SKIP this rule (uint32_t returns are correct there)
+2. For Thunder 5.0+ interfaces tagged with @json, all methods must return Core::hresult
+3. Exception: methods in @event-tagged notification interfaces MUST return void
+4. Void return types are not allowed for non-notification JSON-RPC methods
+5. Custom return types (not Core::hresult) for non-status purposes are not allowed — use @out parameters instead
 6. If any non-notification JSON-RPC method lacks Core::hresult return type → VIOLATION
 
 **Violation Pattern:** Interface method does not return Core::hresult — required for @json interfaces in Thunder 5.0+
@@ -499,7 +501,7 @@ whether the interface was intended to generate JSON-RPC code.
 1. If the interface is intended to generate JSON-RPC code: verify // @json N.N.N appears immediately above the struct declaration
 2. No blank lines between the @json tag and the struct line
 3. If the interface is intentionally JSON-RPC-free (pure COM) → acceptable, note as design choice
-4. If @json is missing from an interface that should have it → VIOLATION
+4. If @json is missing from an interface that should have it → WARNING (and ask whether JSON-RPC generation was intended)
 
 **Violation Pattern:** @json tag missing above interface struct declaration — no JSON-RPC code will be generated
 
@@ -816,7 +818,7 @@ unrelated things, it should be split into multiple focused interfaces.
 **Verification Logic:**
 
 1. Reason about the interface's overall purpose from its name and method set
-2. If methods clearly belong to two or more distinct responsibilities → VIOLATION
+2. If methods clearly belong to two or more distinct responsibilities → WARNING
 3. Minor convenience methods on an otherwise focused interface are acceptable
 4. Apply judgment: is the mixing of concerns gratuitous or is there a clear design reason?
 

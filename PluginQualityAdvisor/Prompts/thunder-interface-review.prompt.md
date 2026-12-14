@@ -41,7 +41,7 @@ Rules are loaded at runtime from: `PluginQualityAdvisor/rules/thunder-interface-
 1. **Identify** the interface file to validate (from user's command or ask if not provided)
 2. **Load** — load `PluginQualityAdvisor/rules/thunder-interface-rules.yaml`, resolved relative to the `PluginQualityAdvisor` folder this prompt file itself lives in (the folder registered via `chat.promptFilesLocations`) — **not** via a workspace-wide file search. The interface source repo open in the current workspace does not contain the `PluginQualityAdvisor` tool folder; searching for it there will always return no matches even though the file exists. Actually check for the file at that resolved location rather than assuming; if, after genuinely checking there, it is not there, do not fabricate or recall rule content from memory — stop and report to the user that `thunder-interface-rules.yaml` could not be found, rather than proceeding with assumed rules.
 2b. **Load Exemptions** — do not assume this file is missing; actually check. Read `PluginQualityAdvisor/Exemptions/thunder-interface-exemptions.local.yaml`, resolved relative to the same `PluginQualityAdvisor` folder as the rules YAML above — **not** via a workspace-wide file search, since the interface source repo open in the current workspace does not contain that folder. Perform a real file check at that resolved location and, if it exists, actually open and read its full contents — do not skip this step or default to "not found" because the file is commonly absent on a fresh clone. If the `Exemptions/` folder or the file genuinely does not exist at that location, do **not** create it — simply treat all rules as not exempted and continue.
-    Resolve which rules are exempted for `{InterfaceName}`: an entry applies if its `rule_id` (or every rule in its `category`) matches, AND its `scope` is `"global"` or includes `{InterfaceName}` by name. This is a lookup only — it does not remove any rule from validation in the next step.
+    Resolve which rules are exempted for `{InterfaceName}`: an entry applies if its selector matches, AND its `scope` is `"global"` or includes `{InterfaceName}` by name. Selectors match as follows: `rule_id: "core_13_1"` → exactly that rule; `category: "core_rules"` or `category: "advisory_rules"` → every rule in that YAML list (interface rules have no `category` field of their own — the selector names the list). This is a lookup only — it does not remove any rule from validation in the next step.
 3. **Validate** the interface against All 19 Rules in order (core_1_1 → core_16_1, then advisory_m1_1 → advisory_m3_1) — every rule runs in full regardless of exemption status (see "## Step 3 - Execute Rules" below)
 4. **Report** using the Issue Summary table format below
 5. **Provide** specific fix examples using the `fix_template` from the YAML
@@ -59,7 +59,7 @@ For each rule, apply contextual judgment (JUDGE step): if the developer's approa
 - `namespace Thunder` → **Thunder 5.0+** interface
 
 This affects which rules apply:
-- **core_5_1** (Return Type Conventions - Core::hresult mandatory): Only applies to Thunder 5.0+ interfaces. Pre-5.0 interfaces correctly use `uint32_t` - do NOT flag as a violation.
+- **core_5_1** (Return Type Conventions - Core::hresult mandatory): Only applies to Thunder 5.0+ interfaces. Pre-5.0 interfaces correctly use `uint32_t` - mark core_5_1 as SKIP for them (not a violation, warning, or suggestion).
 
 **Review philosophy for ALL 19 rules:**
 
@@ -107,8 +107,8 @@ In chat, provide a **concise summary table** of all issues found. Do NOT output 
 
 | Issue No. | Status | Rule | File | Line | Issue |
 |-----------|--------|------|------|------|-------|
-| 1 | ❌ VIOLATION | core_10_1 - @json Tag | IHdmiCecSink.h | 45 | @json tag missing — ZERO JSON-RPC code generated |
-| 2 | ⚠️ WARNING | core_13_1 - Explicit Integer Widths | IHdmiCecSink.h | 72 | int parameter — use uint32_t |
+| 1 | ❌ VIOLATION | core_13_1 - Explicit Integer Widths | IHdmiCecSink.h | 72 | int parameter — use uint32_t |
+| 2 | ⚠️ WARNING | core_10_1 - @json Tag | IHdmiCecSink.h | 45 | @json tag missing — ZERO JSON-RPC code generated |
 
 📄 Full report: `PluginQualityAdvisor/Reports/interface/IHdmiCecSink_2026-07-16.html`
 ```
@@ -203,8 +203,8 @@ If git is unavailable, use `unknown`.
 
 | Issue No. | Status | Rule | File | Line | Issue |
 |-----------|--------|------|------|------|-------|
-| 1 | ❌ VIOLATION | [core_10_1 - @json Tag](#issue-1) | IHdmiCecSink.h | 45 | @json tag missing — ZERO JSON-RPC code generated |
-| 2 | ⚠️ WARNING | [core_13_1 - Explicit Integer Widths](#issue-2) | IHdmiCecSink.h | 72 | int parameter — use uint32_t |
+| 1 | ❌ VIOLATION | [core_13_1 - Explicit Integer Widths](#issue-1) | IHdmiCecSink.h | 72 | int parameter — use uint32_t |
+| 2 | ⚠️ WARNING | [core_10_1 - @json Tag](#issue-2) | IHdmiCecSink.h | 45 | @json tag missing — ZERO JSON-RPC code generated |
 
 ---
 
@@ -212,32 +212,8 @@ If git is unavailable, use `unknown`.
 
 ### Issue 1
 
-**core_10_1 - @json Tag (CRITICAL)**  
-**Status:** ❌ VIOLATION | **File:** `IHdmiCecSink.h` | **Line:** 45
-
-**What's wrong:**  
-Without the `@json 1.0.0` tag above the struct declaration, the Thunder JSON-RPC code generator produces ZERO output for this interface. No JSON-RPC methods, properties, or events will be available — the interface is invisible to JSON-RPC clients.
-
-**Code found:**
-```
-
-// IHdmiCecSink.h:45
-struct EXTERNAL IHdmiCecSink : virtual public Core::IUnknown {
-```
-
-**Fix:**
-
-```cpp
-// @json 1.0.0
-struct EXTERNAL IHdmiCecSink : virtual public Core::IUnknown {
-```
-
----
-
-### Issue 2
-
 **core_13_1 - Explicit Integer Widths**  
-**Status:** ⚠️ WARNING | **File:** `IHdmiCecSink.h` | **Line:** 72
+**Status:** ❌ VIOLATION | **File:** `IHdmiCecSink.h` | **Line:** 72
 
 **What's wrong:**  
 The `int` type is platform-dependent — it may be 16, 32, or 64 bits depending on the target architecture. COM interfaces cross process boundaries and must use explicit-width types for binary compatibility.
@@ -255,6 +231,34 @@ virtual Core::hresult SetVolume(const int volume) = 0;
 virtual Core::hresult SetVolume(const uint32_t volume) = 0;
 ```
 
+[⬆ Back to Issue Summary](#issue-summary)
+
+---
+
+### Issue 2
+
+**core_10_1 - @json Tag (CRITICAL)**  
+**Status:** ⚠️ WARNING | **File:** `IHdmiCecSink.h` | **Line:** 45
+
+**What's wrong:**  
+Without the `@json 1.0.0` tag above the struct declaration, the Thunder JSON-RPC code generator produces ZERO output for this interface. No JSON-RPC methods, properties, or events will be available — the interface is invisible to JSON-RPC clients. If the interface is meant to be COM-RPC only, this is acceptable; confirm which was intended.
+
+**Code found:**
+
+```cpp
+// IHdmiCecSink.h:45
+struct EXTERNAL IHdmiCecSink : virtual public Core::IUnknown {
+```
+
+**Fix:**
+
+```cpp
+// @json 1.0.0
+struct EXTERNAL IHdmiCecSink : virtual public Core::IUnknown {
+```
+
+[⬆ Back to Issue Summary](#issue-summary)
+
 ---
 
 ## Exempted Findings
@@ -269,7 +273,7 @@ Exemption Reason column** — exemptions have no reason field at all. Keep each 
 | Rule | Status | File | Line | Issue |
 |------|--------|------|------|-------|
 | advisory_m2_1 - Enum Underlying Types | 🔕 EXEMPT (would be ⚠️ WARNING) | IHdmiCecSink.h | 30 | Named enum used as a parameter has no explicit underlying type |
-| core_13_1 - Explicit Integer Widths | 🔕 EXEMPT (would be ⚠️ WARNING) | IHdmiCecSink.h | 72 | int parameter instead of uint32_t |
+| core_13_1 - Explicit Integer Widths | 🔕 EXEMPT (would be ❌ VIOLATION) | IHdmiCecSink.h | 72 | int parameter instead of uint32_t |
 
 The **Issue** column is a short, single-line plain-English description of what's wrong — the same
 level of brevity as the main Issue Summary table's Issue column, not a restatement of the rule name.
@@ -285,6 +289,12 @@ level of brevity as the main Issue Summary table's Issue column, not a restateme
 
 ✅ All rules passed - no issues found.
 ```
+
+**Ordering and numbering:** collect every non-exempted failure first, sort the list by severity —
+VIOLATIONS, then WARNINGS, then SUGGESTIONS — and only then assign `Issue 1`, `Issue 2`, ... in that
+sorted order. The Issue No. in the summary table, the `#issue-N` anchor, the Rule-column link, and the
+`### Issue N` heading for a finding MUST all be the same N. Each detailed section ends with
+`[⬆ Back to Issue Summary](#issue-summary)`.
 
 **If there are no blocking issues but one or more exempted findings exist**, keep the Exempted Findings
 section — a run is never "all clear" purely because nothing is currently blocking.

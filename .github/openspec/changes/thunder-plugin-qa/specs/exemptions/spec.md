@@ -45,7 +45,7 @@ An exempted finding MUST be omitted from the blocking Issue Summary and MUST NOT
 
 The section MUST contain one table with exactly these columns: `Rule`, `Status`, `File`, `Line`, and `Issue`. The `Issue` value MUST be a concise one-line description of the finding. The table MUST NOT contain a `Reason` or `Exemption Reason` column, and MUST NOT contain expanded `What's wrong`, `Code found`, or `Fix` content.
 
-The report header and rule-group totals MUST include an `Exempted` count, and `PASS + FAIL + SKIP + EXEMPT` MUST reconcile to 85 plugin rules or 19 interface rules. Chat summaries MUST report exempted findings separately from blocking issues.
+The report header and rule-group totals MUST include an `Exempted` count, and `PASS + FAIL + SKIP + EXEMPT` MUST reconcile to 92 plugin rules or 19 interface rules. Chat summaries MUST report exempted findings separately from blocking issues.
 
 ### Requirement: Rule catalog remains read-only
 

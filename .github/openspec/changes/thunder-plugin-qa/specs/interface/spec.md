@@ -8,11 +8,11 @@
 The system MUST provide a `/thunder-interface-review` slash command that validates
 a Thunder COM interface header against 19 rules (16 core + 3 advisory).
 
-#### Scenario: Interface with critical violations
-- GIVEN a Thunder interface file with a missing `@json` tag
+#### Scenario: Interface missing its @json tag
+- GIVEN a Thunder interface file with a missing `@json` tag that looks intended for JSON-RPC
 - WHEN `/thunder-interface-review` runs
-- THEN it reports in the Issue Summary table:
-  `❌ VIOLATION | core_10_1 - @json Tag | IMyInterface.h | LINE | @json tag missing`
+- THEN it reports in the Issue Summary table at core_10_1's YAML severity (warning — never escalated):
+  `⚠️ WARNING | core_10_1 - @json Tag | IMyInterface.h | LINE | @json tag missing`
 - AND the Detailed Findings section shows explanation, code found, and fix
 
 #### Scenario: Interface with vector without @restrict
@@ -121,14 +121,18 @@ The `setup-prompts.py` script MUST modify VS Code settings.json to add
 - WHEN it is run again
 - THEN it does not duplicate the settings entry
 - AND the backup is not overwritten
+#### Scenario: settings.json with comments or trailing commas
+- GIVEN a `settings.json` that is not plain JSON
+- WHEN the script runs
+- THEN it leaves the file untouched, prints the entry to add by hand, and exits with a non-zero status
 
 ---
 
-### Requirement: README documents all three commands
-The README.md MUST document: quick start (setup scripts, reload VS Code, use the commands),
-directory structure, all rules for each of the three commands,
-the understand-first review methodology with example, setup script details, FAQ, and example output
-for each command (interface validation output, plugin checkpoint output).
+### Requirement: README documents all seven commands
+The README.md MUST document: prerequisites and setup (manual `chat.promptFilesLocations` entry or
+`setup-prompts.py`, then reload VS Code), a Commands table covering all seven slash commands, a usage
+section for each command, exemption management with `exempt_manager.py`, the project structure,
+severity levels, and the generated reports.
 
 ---
 

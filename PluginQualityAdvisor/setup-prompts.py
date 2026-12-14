@@ -23,6 +23,26 @@ _PROMPTS_DIR = _SCRIPT_DIR / "Prompts"
 # Use forward slashes for VS Code compatibility on all platforms
 PROMPTS_KEY = str(_PROMPTS_DIR).replace("\\", "/")
 
+SLASH_COMMANDS = [
+    "/thunder-plugin-review <PluginName> [FileName]",
+    "/thunder-interface-review <InterfaceFile>",
+    "/thunder-generate-plugin",
+    "/thunder-plugin-rule-manager",
+    "/thunder-interface-rule-manager",
+    "/thunder-plugin-rule-catalog [--catalog | --exempted-catalog]",
+    "/thunder-interface-rule-catalog [--catalog | --exempted-catalog]",
+]
+
+
+class SettingsParseError(Exception):
+    """settings.json exists but is not plain JSON (e.g. it has comments or trailing commas)."""
+
+
+def print_slash_commands(heading):
+    print(heading)
+    for command in SLASH_COMMANDS:
+        print(f"  {command}")
+
 
 def find_settings_path():
     """Detect VS Code settings.json path for the current platform."""
@@ -59,18 +79,42 @@ def find_settings_path():
 
 
 def read_settings(settings_path):
-    """Read and parse settings.json, returning {} if missing or empty."""
+    """Read and parse settings.json, returning {} if missing or empty.
+
+    Raises SettingsParseError if the file has content that is not plain JSON.
+    VS Code allows comments and trailing commas in settings.json; rewriting such a
+    file with json.dump would drop every existing setting (or the comments), so the
+    caller must stop rather than overwrite it.
+    """
     if not os.path.isfile(settings_path):
         return {}
-    with open(settings_path, "r", encoding="utf-8") as f:
+    with open(settings_path, "r", encoding="utf-8-sig") as f:
         content = f.read().strip()
     if not content:
         return {}
     try:
-        return json.loads(content)
-    except (json.JSONDecodeError, ValueError):
-        print("WARNING: Could not parse settings.json as JSON. Starting with empty settings.")
-        return {}
+        settings = json.loads(content)
+    except (json.JSONDecodeError, ValueError) as e:
+        raise SettingsParseError(str(e)) from e
+    if not isinstance(settings, dict):
+        raise SettingsParseError("top-level value is not a JSON object")
+    return settings
+
+
+def print_manual_instructions(settings_path, reason):
+    print()
+    print(f"ERROR: {settings_path} could not be read as plain JSON ({reason}).")
+    print("VS Code allows comments and trailing commas in settings.json, but rewriting such a")
+    print("file automatically would lose them, so NO changes were made.")
+    print()
+    print("Add this entry by hand instead (Ctrl+Shift+P -> 'Preferences: Open User Settings (JSON)'):")
+    print()
+    print('    "chat.promptFilesLocations": {')
+    print(f'        "{PROMPTS_KEY}": true')
+    print("    }")
+    print()
+    print("If another PluginQualityAdvisor/Prompts path is already set to true, set it to false")
+    print("to avoid slash command collisions. Then reload VS Code (Developer: Reload Window).")
 
 
 def create_backup(settings_path):
@@ -94,8 +138,12 @@ def main():
     settings_dir = os.path.dirname(settings_path)
     os.makedirs(settings_dir, exist_ok=True)
 
-    # Read existing settings
-    settings = read_settings(settings_path)
+    # Read existing settings; never overwrite a file we could not parse
+    try:
+        settings = read_settings(settings_path)
+    except SettingsParseError as e:
+        print_manual_instructions(settings_path, e)
+        sys.exit(1)
 
     # Check if already configured (idempotent)
     prompt_locations = settings.get("chat.promptFilesLocations", {})
@@ -116,12 +164,7 @@ def main():
         print(f"Already configured — '{PROMPTS_KEY}' is already in chat.promptFilesLocations.")
         print("No changes needed.")
         print()
-        print("Available slash commands:")
-        print("  /thunder-plugin-review <PluginName>")
-        print("  /thunder-interface-review <InterfaceName>")
-        print("  /thunder-generate-plugin")
-        print("  /thunder-plugin-rule-manager")
-        print("  /thunder-interface-rule-manager")
+        print_slash_commands("Available slash commands:")
         sys.exit(0)
 
     # Create backup before modifying
@@ -154,12 +197,7 @@ def main():
     print("  1. In VS Code, press Ctrl+Shift+P (or Cmd+Shift+P on Mac)")
     print("  2. Type 'Developer: Reload Window' and press Enter")
     print()
-    print("Available slash commands after reload:")
-    print("  /thunder-plugin-review <PluginName>")
-    print("  /thunder-interface-review <InterfaceName>")
-    print("  /thunder-generate-plugin")
-    print("  /thunder-plugin-rule-manager")
-    print("  /thunder-interface-rule-manager")
+    print_slash_commands("Available slash commands after reload:")
     print()
 
 

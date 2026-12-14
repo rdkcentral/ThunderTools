@@ -10,6 +10,7 @@ This prompt manages rules in `PluginQualityAdvisor/rules/thunder-interface-rules
 1. `PluginQualityAdvisor/rules/thunder-interface-rules.yaml` - rule data
 2. `PluginQualityAdvisor/Prompts/thunder-interface-review.prompt.md` - Quick Reference table + rule detail blocks
 3. `.github/openspec/changes/thunder-plugin-qa/specs/interface/spec.md` - spec requirements
+4. `.github/openspec/changes/thunder-plugin-qa/specs/interface/Thunder-interface-rules.md` - human-readable rule reference (Summary table + per-rule section)
 
 ---
 
@@ -142,16 +143,23 @@ Ask all fields via `vscode_askQuestions`:
 
 1. Add/update the rule in the `core_rules` or `advisory_rules` list as appropriate
 2. **Do NOT add a `category` field**
-5. Update rule count comments if present
+3. Make sure every `→ VIOLATION/WARNING/SUGGESTION` outcome in `verification_logic` matches the rule's `severity` (a lower outcome is only allowed as an explicit, conditional downgrade)
+4. Update rule count comments (e.g. `# CORE RULES (16)`) if a rule was added
 
 ### Update `thunder-interface-review.prompt.md`:
 
 1. Add/update the row in the **Quick Reference table** with: `| id | Name | Key Point |`
-2. The Quick Reference table row is the only required prompt edit for most rule changes
+2. On ADD: update the rule counts ("All N Rules" heading, "Validate the interface against All N Rules", `Total Rules: N` in the report templates)
+3. Otherwise the Quick Reference table row is the only required prompt edit
+4. On ADD: also update the counts in `Prompts/thunder-interface-rule-catalog.prompt.md` and `README.md` ("N-rule catalog", "all N interface rules")
 
 ### Update `specs/interface/spec.md`:
 
 1. Add/update the corresponding requirement line for the new/changed rule
+
+### Update `specs/interface/Thunder-interface-rules.md`:
+
+1. Add/update the rule's row in the Summary table and its `### <id> — <Name>` section
 
 ---
 
@@ -159,13 +167,17 @@ Ask all fields via `vscode_askQuestions`:
 
 ### From `thunder-interface-rules.yaml`:
 - Remove the entire rule block from the `core_rules` or `advisory_rules` list
-
+- Update rule count comments
 
 ### From `thunder-interface-review.prompt.md`:
 - Remove the row from the Quick Reference table for the removed rule
+- Update the rule counts (and in the interface catalog prompt and README — see Step 3)
 
 ### From `specs/interface/spec.md`:
 - Remove the corresponding requirement line
+
+### From `specs/interface/Thunder-interface-rules.md`:
+- Remove the rule's Summary table row and its section
 
 ---
 
@@ -186,6 +198,7 @@ After completing all changes, display:
 | thunder-interface-rules.yaml | [Added/Updated/Removed] rule |
 | thunder-interface-review.prompt.md | Quick Reference table [updated/row added/row removed] |
 | specs/interface/spec.md | Requirement [added/updated/removed] |
+| specs/interface/Thunder-interface-rules.md | Summary row and rule section [added/updated/removed] |
 ```
 
 ---
