@@ -2,28 +2,46 @@
 """
 exempt_manager.py - Standalone CLI for managing Thunder plugin/interface rule exemptions.
 
-No AI or VS Code required. Reads and writes the local
-PluginQualityAdvisor/Exemptions/*.local.yaml files consumed by the plugin and interface review prompts,
-so whatever you do here shows up in the next /thunder-plugin-review or /thunder-interface-review run.
+No AI or VS Code required.
+
+Plugin exemptions are stored in ONE Exemptions folder per repository, created under an absolute path you
+choose (anywhere in the plugin repository), so they are committed and reviewed with the plugin. Give that path with --path, or type
+it when the script asks. The script creates <path>/Exemptions/thunder-plugin-exemptions.yaml if it is not
+there yet (the path itself must already exist). If the path already ends in an Exemptions folder, that
+folder is used as it is. If the repository already has an exemptions file elsewhere, that file is used
+instead, so a repository never gets a second one. Each entry has a scope - "global" for every plugin in the repository (use this for a
+single-plugin repository), or, in a repository with several plugins, the plugin names (e.g. DeviceInfo) or
+folder names (e.g. AppGateway) it applies to - and may carry a reason. The pull request review finds this file by
+searching the repository, so one file can cover all the plugins in a repository.
+
+Interface exemptions stay in the local PluginQualityAdvisor/Exemptions/thunder-interface-exemptions.local.yaml
+file, with a scope, as before.
 
 No external dependencies - stdlib only (re, argparse, pathlib).
 
-One-shot usage:
-    python exempt_manager.py --rule-set plugin list
-    python exempt_manager.py --rule-set plugin add rule_14 --scope Dictionary
-    python exempt_manager.py --rule-set plugin add --phase phase_6 --scope global
-    python exempt_manager.py --rule-set plugin add --category concurrency --scope global
-    python exempt_manager.py --rule-set plugin update 2 --scope Legacy,Dictionary
-    python exempt_manager.py --rule-set plugin remove 1 3
-    python exempt_manager.py --rule-set plugin clear --all
-    python exempt_manager.py --rule-set plugin clear --scope Dictionary
-    python exempt_manager.py --rule-set plugin clear rule_14
+One-shot usage (plugin; without --path the script asks for the absolute path):
+    python exempt_manager.py --path /abs/path/Dictionary list
+    python exempt_manager.py --path /abs/path/Dictionary add rule_14 --scope Dictionary --reason "Legacy API"
+    python exempt_manager.py --path /abs/path/Dictionary add --phase phase_6 --scope global
+    python exempt_manager.py --path /abs/path/Dictionary add --category concurrency --scope Dictionary
+    python exempt_manager.py --path /abs/path/Dictionary update 2 --scope Legacy,Dictionary
+    python exempt_manager.py --path /abs/path/Dictionary update 2 --reason "New reason"
+    python exempt_manager.py --path /abs/path/Dictionary remove 1 3
+    python exempt_manager.py --path /abs/path/Dictionary clear --all
+    python exempt_manager.py --path /abs/path/Dictionary clear --scope Dictionary
+    python exempt_manager.py --path /abs/path/Dictionary clear rule_14
+
+One-shot usage (interface, local file):
+    python exempt_manager.py --rule-set interface add core_13_1 --scope IDictionary
+    python exempt_manager.py --rule-set interface update 1 --scope global
+    python exempt_manager.py --rule-set interface clear --scope IDictionary
 
 Interactive usage (no arguments at all):
     python exempt_manager.py
 """
 
 import argparse
+import os
 import re
 import sys
 from pathlib import Path
@@ -32,9 +50,14 @@ _SCRIPT_DIR = Path(__file__).resolve().parent
 _EXEMPTIONS_DIR = _SCRIPT_DIR / "Exemptions"
 _RULES_DIR = _SCRIPT_DIR / "rules"
 
+# Folder and file created under the absolute path the user chooses for plugin exemptions.
+PLUGIN_EXEMPTIONS_DIRNAME = "Exemptions"
+PLUGIN_EXEMPTIONS_FILENAME = "thunder-plugin-exemptions.yaml"
+
 RULE_SETS = {
     "plugin": {
-        "exemptions_file": _EXEMPTIONS_DIR / "thunder-plugin-exemptions.local.yaml",
+        # Plugin exemptions live in the plugin folder (see resolve_exemptions_file); no local file.
+        "exemptions_file": None,
         "rules_file": _RULES_DIR / "thunder-plugin-rules.yaml",
         "entry_re": re.compile(r'^\s*-\s*rule_id:\s*"(rule_\d+)"\s*$'),
     },
@@ -143,10 +166,16 @@ def load_rule_index(rule_set):
 _ENTRY_ID_RE = re.compile(r'^\s*-\s*(rule_id|id|phase|category):\s*"([^"]*)"\s*$')
 _SCOPE_LIST_RE = re.compile(r'^\s*scope:\s*\[(.*)\]\s*$')
 _SCOPE_STR_RE = re.compile(r'^\s*scope:\s*"([^"]*)"\s*$')
+_REASON_RE = re.compile(r'^\s*reason:\s*"((?:[^"\\]|\\.)*)"\s*$')
+
+
+def is_plugin_file(path):
+    """True for a plugin exemptions file kept in a repository (not the local interface file)."""
+    return path != RULE_SETS["interface"]["exemptions_file"]
 
 
 def load_exemptions(path):
-    """Return a list of {"key": ..., "value": ..., "scope": ...} dicts."""
+    """Return a list of {"key": ..., "value": ..., "scope": ..., "reason": ...} dicts."""
     if not path.exists():
         return []
 
@@ -164,10 +193,15 @@ def load_exemptions(path):
             if m:
                 if current is not None:
                     entries.append(current)
-                current = {"key": m.group(1), "value": m.group(2), "scope": "global"}
+                current = {"key": m.group(1), "value": m.group(2), "scope": "global", "reason": None}
                 continue
 
             if current is None:
+                continue
+
+            m = _REASON_RE.match(line)
+            if m:
+                current["reason"] = re.sub(r'\\(.)', r'\1', m.group(1))
                 continue
 
             m = _SCOPE_LIST_RE.match(line)
@@ -196,16 +230,27 @@ def scope_display(scope):
     return scope if isinstance(scope, str) else ", ".join(scope)
 
 
+def quote_reason(reason):
+    return '"' + reason.replace("\\", "\\\\").replace('"', '\\"') + '"'
+
+
 def save_exemptions(path, entries):
     path.parent.mkdir(parents=True, exist_ok=True)
     lines = []
+    if is_plugin_file(path):
+        lines.append("# Thunder PluginQualityAdvisor rule exemptions for the plugins in this repository.")
+        lines.append('# scope: "global" (every plugin) or a list of plugin names or folder names. Exempted rules are still')
+        lines.append("# checked and reported, but listed as exempted instead of failing the review.")
+        lines.append("# Managed with ThunderTools/PluginQualityAdvisor/exempt_manager.py.")
     if not entries:
         lines.append("exemptions: []")
     else:
         lines.append("exemptions:")
         for e in entries:
             lines.append(f'  - {e["key"]}: "{e["value"]}"')
-            lines.append(f'    scope: {format_scope(e["scope"])}')
+            lines.append(f'    scope: {format_scope(e["scope"] or "global")}')
+            if e.get("reason"):
+                lines.append(f'    reason: {quote_reason(e["reason"])}')
     content = "\n".join(lines) + "\n"
     with path.open("w", encoding="utf-8", newline="\n") as f:
         f.write(content)
@@ -227,10 +272,10 @@ def print_current_state(entries):
     if not entries:
         print("No exemptions recorded yet.")
         return
-    print(f"{'#':<4}{'Identifier':<16}{'Scope'}")
-    print("-" * 50)
+    print(f"{'#':<4}{'Identifier':<16}{'Scope':<28}{'Reason'}")
+    print("-" * 70)
     for i, e in enumerate(entries, start=1):
-        print(f"{i:<4}{e['value']:<16}{scope_display(e['scope'])}")
+        print(f"{i:<4}{e['value']:<16}{scope_display(e['scope']):<28}{e.get('reason') or '-'}")
 
 
 # ===========================================================================
@@ -238,18 +283,21 @@ def print_current_state(entries):
 # interactive menu, so behavior can never drift between the two.
 # ===========================================================================
 
-def op_add(path, key, value, scope):
+def op_add(path, key, value, scope, reason=None):
     entries = load_exemptions(path)
-    entries.append({"key": key, "value": value, "scope": scope})
+    entries.append({"key": key, "value": value, "scope": scope, "reason": reason or None})
     save_exemptions(path, entries)
     return len(entries)
 
 
-def op_update(path, index, scope):
+def op_update(path, index, scope=None, reason=None):
     entries = load_exemptions(path)
     if not (1 <= index <= len(entries)):
         raise IndexError(f"no exemption #{index} (there are {len(entries)})")
-    entries[index - 1]["scope"] = scope
+    if scope is not None:
+        entries[index - 1]["scope"] = scope
+    if reason is not None:
+        entries[index - 1]["reason"] = reason or None
     save_exemptions(path, entries)
     return entries[index - 1]
 
@@ -338,23 +386,33 @@ def cmd_add(args, path):
         print(f"Error: {e}", file=sys.stderr)
         sys.exit(1)
 
-    total = op_add(path, key, value, scope)
+    total = op_add(path, key, value, scope, args.reason)
     print(f"Added exemption: {value} (scope: {scope_display(scope)})")
     print(f"Total exemptions: {total}")
 
 
 def cmd_update(args, path):
-    try:
-        scope = parse_scope(args.scope)
-    except ValueError as e:
-        print(f"Error: {e}", file=sys.stderr)
+    scope = None
+    if not args.scope and args.reason is None:
+        print("Error: give --scope and/or --reason.", file=sys.stderr)
         sys.exit(1)
+    if args.scope:
+        try:
+            scope = parse_scope(args.scope)
+        except ValueError as e:
+            print(f"Error: {e}", file=sys.stderr)
+            sys.exit(1)
     try:
-        entry = op_update(path, args.index, scope)
+        entry = op_update(path, args.index, scope, args.reason)
     except IndexError as e:
         print(f"Error: {e}", file=sys.stderr)
         sys.exit(1)
-    print(f"Updated exemption #{args.index}: {entry['value']} scope changed to {scope_display(scope)}")
+    changed = []
+    if scope is not None:
+        changed.append(f"scope: {scope_display(scope)}")
+    if args.reason is not None:
+        changed.append(f"reason: {args.reason or '(none)'}")
+    print(f"Updated exemption #{args.index}: {entry['value']} ({'; '.join(changed)})")
 
 
 def cmd_remove(args, path):
@@ -394,12 +452,39 @@ def cmd_clear(args, path):
 # Interactive menu - no AI, no VS Code, plain terminal input().
 # ===========================================================================
 
-def ask_scope():
-    choice = input("Apply to: [1] Global  [2] Specific name(s)\n> ").strip()
-    if choice == "1":
-        return "global"
-    names = input("Name(s), comma-separated: ").strip()
-    return parse_scope(names)
+def ask_reason(current=None):
+    hint = f" [{current}]" if current else ""
+    answer = input(f"Reason (optional){hint}: ").strip()
+    return answer if answer else current
+
+
+def ask_scope(plugin=True):
+    if not plugin:
+        choice = input("Apply to: [1] Global  [2] Specific name(s)\n> ").strip()
+        if choice == "1":
+            return "global"
+        names = input("Name(s), comma-separated: ").strip()
+        return parse_scope(names)
+
+    print("Which plugins should this exemption apply to?")
+    print("  [1] All plugins in this repository (global)")
+    print("      Use this when the repository has a single plugin, or to exempt every plugin in it.")
+    print("  [2] Specific plugins")
+    print("      Use this when the repository has several plugins and only some of them need the exemption.")
+    while True:
+        choice = input("> ").strip()
+        if choice == "1":
+            return "global"
+        if choice == "2":
+            break
+        print("Please enter 1 or 2.")
+    while True:
+        names = input("Enter the plugin names, comma-separated (the plugin name such as DeviceInfo, "
+                      "or its folder name such as AppGateway): ").strip()
+        try:
+            return parse_scope(names)
+        except ValueError as e:
+            print(f"Error: {e}. Try again.")
 
 
 def interactive_add(rule_set, path):
@@ -472,22 +557,24 @@ def interactive_add(rule_set, path):
     print()
     print("Staged: " + ", ".join(staged))
     try:
-        scope = ask_scope()
+        scope = ask_scope(is_plugin_file(path))
     except ValueError as e:
         print(f"Error: {e}")
         return
+    reason = ask_reason()
 
     print()
     print("About to add:")
     for rid in staged:
-        print(f"  {rid} -> scope: {scope_display(scope)}")
+        extra = f", reason: {reason}" if reason else ""
+        print(f"  {rid} -> scope: {scope_display(scope)}{extra}")
     if input("Confirm? [y/N]: ").strip().lower() != "y":
         print("Cancelled.")
         return
 
     entries = load_exemptions(path)
     for rid in staged:
-        entries.append({"key": "rule_id", "value": rid, "scope": scope})
+        entries.append({"key": "rule_id", "value": rid, "scope": scope, "reason": reason})
     save_exemptions(path, entries)
     print(f"Added {len(staged)} exemption(s). Total: {len(entries)}")
 
@@ -499,20 +586,17 @@ def interactive_update(path):
         return
     print_current_state(entries)
     raw = input("Which # to update? ").strip()
-    if not raw.isdigit():
+    if not raw.isdigit() or not (1 <= int(raw) <= len(entries)):
         print("Invalid selection.")
         return
     try:
-        scope = ask_scope()
+        scope = ask_scope(is_plugin_file(path))
     except ValueError as e:
         print(f"Error: {e}")
         return
-    try:
-        entry = op_update(path, int(raw), scope)
-    except IndexError as e:
-        print(f"Error: {e}")
-        return
-    print(f"Updated #{raw}: {entry['value']} scope changed to {scope_display(scope)}")
+    reason = ask_reason(entries[int(raw) - 1].get("reason")) or ""
+    entry = op_update(path, int(raw), scope, reason)
+    print(f"Updated #{raw}: {entry['value']} scope: {scope_display(scope)}; reason: {reason or '(none)'}")
 
 
 def interactive_remove(path):
@@ -560,14 +644,15 @@ def interactive_clear(path):
         print("Not a valid choice.")
 
 
-def interactive_menu(rule_set):
-    cfg = RULE_SETS[rule_set]
-    path = cfg["exemptions_file"]
+def interactive_menu(rule_set, path):
+    title = f"{rule_set.title()} Exemptions"
+    if is_plugin_file(path):
+        title += f" ({path})"
 
     while True:
         entries = load_exemptions(path)
         print()
-        print(f"=== Current {rule_set.title()} Exemptions ===")
+        print(f"=== Current {title} ===")
         print_current_state(entries)
         print()
         print("What do you want to do?")
@@ -609,6 +694,10 @@ def build_parser():
     parser.add_argument("--rule-set", choices=["plugin", "interface"], default=None,
                          help="Which exemptions file to operate on. If omitted: asked up front "
                               "in interactive mode, defaults to plugin for one-shot commands.")
+    parser.add_argument("--path", "--plugin-path", dest="plugin_path", default=None,
+                         help="Plugin rules: absolute path under which the "
+                              f"{PLUGIN_EXEMPTIONS_DIRNAME}/{PLUGIN_EXEMPTIONS_FILENAME} file is created "
+                              "(a folder in the plugin repository). Asked for when omitted.")
 
     sub = parser.add_subparsers(dest="command")
 
@@ -618,11 +707,16 @@ def build_parser():
     p_add.add_argument("identifier", nargs="?", help="rule_id, e.g. rule_14")
     p_add.add_argument("--phase", help="Exempt an entire phase group instead of one rule")
     p_add.add_argument("--category", help="Exempt an entire holistic category instead of one rule")
-    p_add.add_argument("--scope", required=True, help='"global" or comma-separated names')
+    p_add.add_argument("--scope", required=True,
+                       help='"global" for every plugin in the repository (or a single-plugin repository), or '
+                            'comma-separated plugin names (e.g. DeviceInfo) or folder names (e.g. AppGateway) '
+                            'to exempt only those plugins. For interface rules: interface names.')
+    p_add.add_argument("--reason", help="Why the rule is exempted (optional)")
 
-    p_update = sub.add_parser("update", help="Update an exemption's scope")
+    p_update = sub.add_parser("update", help="Update an exemption's scope and/or reason")
     p_update.add_argument("index", type=int, help="# from `list`")
-    p_update.add_argument("--scope", required=True, help='"global" or comma-separated names')
+    p_update.add_argument("--scope", help='"global", or comma-separated plugin names or folder names (interface names for interface rules)')
+    p_update.add_argument("--reason", help='New reason; "" removes it')
 
     p_remove = sub.add_parser("remove", help="Remove one or more exemptions")
     p_remove.add_argument("indices", type=int, nargs="+", help="One or more # from `list`")
@@ -644,21 +738,147 @@ def ask_rule_set():
     return "interface" if choice == "2" else "plugin"
 
 
+def resolve_exemptions_file(raw):
+    """Return the exemptions file under the absolute path given by the user, or raise ValueError saying
+    why the path cannot be used: <path>/Exemptions/thunder-plugin-exemptions.yaml, or
+    <path>/thunder-plugin-exemptions.yaml when the path already is an Exemptions folder."""
+    raw = raw.strip().strip('"').strip("'")
+    if not raw:
+        raise ValueError("no path given")
+    base = Path(raw).expanduser()
+    if not base.is_absolute():
+        raise ValueError(f"'{raw}' is not an absolute path")
+    if not base.is_dir():
+        raise ValueError(f"'{base}' does not exist or is not a folder")
+    base = base.resolve()
+    folder = base if base.name == PLUGIN_EXEMPTIONS_DIRNAME else base / PLUGIN_EXEMPTIONS_DIRNAME
+    if folder.exists() and not folder.is_dir():
+        raise ValueError(f"'{folder}' exists but is not a folder")
+    target = folder / PLUGIN_EXEMPTIONS_FILENAME
+    if target.resolve() == RULE_SETS["interface"]["exemptions_file"].resolve():
+        raise ValueError("that is the local interface exemptions file")
+    return target
+
+
+def create_exemptions_file(path):
+    """Create the Exemptions folder and an empty exemptions file if they are not there yet."""
+    if not path.parent.is_dir():
+        path.parent.mkdir()
+        print(f"Created folder: {path.parent}")
+    if not path.exists():
+        save_exemptions(path, [])
+        print(f"Created file:   {path}")
+
+
+def find_repo_root(start):
+    """The nearest folder at or above start that holds a .git folder or file, or None."""
+    for folder in [start, *start.parents]:
+        if (folder / ".git").exists():
+            return folder
+    return None
+
+
+def find_existing_exemption_files(root):
+    """Every Exemptions/thunder-plugin-exemptions.yaml under root, skipping .git and other hidden folders."""
+    found = []
+    for dirpath, dirnames, filenames in os.walk(root):
+        dirnames[:] = [d for d in dirnames if not d.startswith(".")]
+        if Path(dirpath).name == PLUGIN_EXEMPTIONS_DIRNAME and PLUGIN_EXEMPTIONS_FILENAME in filenames:
+            found.append((Path(dirpath) / PLUGIN_EXEMPTIONS_FILENAME).resolve())
+    return sorted(found)
+
+
+def one_file_per_repository(path):
+    """Keep a single exemptions file per repository: if the repository of path already has one somewhere
+    else, use that file instead. Exits if the repository already has more than one."""
+    root = find_repo_root(path.parent if path.parent.exists() else path.parent.parent)
+    if root is None:
+        print("Note: this path is not inside a git repository, so it cannot be checked for an existing "
+              "exemptions file.")
+        return path
+    existing = find_existing_exemption_files(root)
+    if not existing or existing == [path]:
+        return path
+    if len(existing) == 1:
+        print(f"This repository already has its exemptions file: {existing[0]}")
+        print("A repository has only one exemptions file (it covers every plugin in the repository), "
+              "so that file is used.")
+        return existing[0]
+    print(f"Error: this repository has {len(existing)} exemptions files, but it should have only one:",
+          file=sys.stderr)
+    for f in existing:
+        print(f"  {f}", file=sys.stderr)
+    print("Merge them into one file and delete the others, then run this again.", file=sys.stderr)
+    sys.exit(1)
+
+
+ONE_FILE_NOTE = f"""\
+Plugin exemptions are kept in ONE file per repository:
+  <path>/{PLUGIN_EXEMPTIONS_DIRNAME}/{PLUGIN_EXEMPTIONS_FILENAME}
+That single file covers every plugin in the repository, also when the repository has several plugins;
+each exemption's scope says which plugins it applies to. If the repository already has this file, the
+script finds it and uses it, wherever you point.
+"""
+
+
+def ask_exemptions_file():
+    """Ask for the file location until a usable absolute path is given; empty input quits."""
+    print(ONE_FILE_NOTE)
+    while True:
+        try:
+            raw = input(f"Under which absolute path should the {PLUGIN_EXEMPTIONS_DIRNAME} folder be created? (Enter to quit): ").strip()
+        except EOFError:
+            print()
+            print("Error: no --path given and no input to read it from.", file=sys.stderr)
+            sys.exit(1)
+        if not raw:
+            print("Cancelled.")
+            sys.exit(0)
+        try:
+            return resolve_exemptions_file(raw)
+        except ValueError as e:
+            print(f"Error: {e}. Try again.")
+
+
+def exemptions_path(rule_set, plugin_path):
+    """The file to operate on: the plugin's own file for plugin rules, the local file for interfaces."""
+    if rule_set == "interface":
+        if plugin_path:
+            print("Error: --path is only used with the plugin rule set.", file=sys.stderr)
+            sys.exit(1)
+        return RULE_SETS["interface"]["exemptions_file"]
+    if plugin_path:
+        try:
+            path = resolve_exemptions_file(plugin_path)
+        except ValueError as e:
+            print(f"Error: {e}", file=sys.stderr)
+            sys.exit(1)
+    else:
+        path = ask_exemptions_file()
+    path = one_file_per_repository(path)
+    try:
+        create_exemptions_file(path)
+    except OSError as e:
+        print(f"Error: could not create {path}: {e}", file=sys.stderr)
+        sys.exit(1)
+    print(f"Exemptions file: {path}")
+    return path
+
+
 def main():
     parser = build_parser()
     args = parser.parse_args()
 
     if args.command is None:
         # Interactive mode: ask up front if --rule-set wasn't given explicitly.
-        rule_set = args.rule_set or ask_rule_set()
-        interactive_menu(rule_set)
+        rule_set = args.rule_set or ("plugin" if args.plugin_path else ask_rule_set())
+        interactive_menu(rule_set, exemptions_path(rule_set, args.plugin_path))
         return
 
     # One-shot subcommands: keep defaulting to plugin when not specified,
     # since --rule-set is already available right there on the command line.
     args.rule_set = args.rule_set or "plugin"
-    cfg = RULE_SETS[args.rule_set]
-    path = cfg["exemptions_file"]
+    path = exemptions_path(args.rule_set, args.plugin_path)
 
     if args.command == "list":
         cmd_list(args, path)

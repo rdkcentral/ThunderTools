@@ -76,7 +76,16 @@ All rules produce the same output format. There is no distinction between "phase
 
 **Do not assume this file is missing — actually check.** Read `PluginQualityAdvisor/Exemptions/thunder-plugin-exemptions.local.yaml`, resolved relative to the `PluginQualityAdvisor` folder this prompt file lives in (the same folder as the rules YAML in Step 1) — **not** via a workspace-wide file search. The plugin source repo open in the current workspace does not contain the `PluginQualityAdvisor` tool folder; searching for `Exemptions/...` there will always return no matches even when the file exists. Perform a real file check at that resolved location and, if it exists, actually open and read its full contents — do not skip this step or default to "not found" because the file is commonly absent on a fresh clone. If the `Exemptions/` folder or the file genuinely does not exist at that location, do **not** create it — simply treat all rules as not exempted and continue. This is expected on a fresh clone or first-ever use (the file is git-ignored, personal, local-only, and nothing is pre-seeded ahead of time) and is not an error.
 
-Resolve which of the 92 rules are exempted **for `{PluginName}`**: an entry applies if its selector matches, AND its `scope` is `"global"` OR includes `{PluginName}` by name. Selectors match as follows:
+**Repository exemptions file (committed with the plugin):** once Step 2 has located the plugin folder, also search the repository that contains it (from its git root, or the workspace folder if there is no git root) for files named `thunder-plugin-exemptions.yaml` inside a folder named `Exemptions`. The folder can be anywhere in that repository. Read every file found and add its entries to the same lookup table. If none is found, that is normal and not an error. These files have the same format as the local file, plus an optional `reason` on each entry:
+
+```yaml
+exemptions:
+  - rule_id: "rule_06"
+    scope: ["AppGateway"]               # "global", or plugin names / plugin folder names
+    reason: "Legacy C API needs NULL"   # optional
+```
+
+Resolve which of the 92 rules are exempted **for `{PluginName}`**: an entry applies if its selector matches, AND its `scope` is `"global"` OR includes `{PluginName}` by name. For the repository file, a `scope` name also matches the plugin's folder name (e.g. `plugin` for a plugin kept in a folder called `plugin/`); compare names without regard to case. Selectors match as follows:
 - `rule_id: "rule_14"` → exactly that rule.
 - `phase: "phase_6"` → every rule listed under the YAML section `phase_6_checkpoints` (the selector is the section name without the `_checkpoints` suffix; `phase_6_checkpoints` is also accepted). It does **not** match against a rule's own `phase:` field (e.g. `"configuration"`).
 - `category: "concurrency"` → every rule in `general_rules` whose `category:` field equals that value.
@@ -222,7 +231,8 @@ running the rule.
   `EXEMPT`. Do **not** place this finding in the Issue Summary table or the main Detailed Findings.
   Instead route it to the **Exempted Findings** section (chat output and HTML report — see below) as a
   single short table row (rule, status, file, line, a one-line plain-English issue description) — no
-  expanded detail block. Exemptions have no reason field at all; there is nothing to carry forward.
+  expanded detail block. Only an entry from the repository exemptions file can carry a `reason`; when
+  it does, add it to the row (see Exempted Findings).
 
 **This can only move a finding, never delete it.** A rule that would have failed and is exempted still
 appears in the report — in Exempted Findings instead of Issue Summary. There is no code path that
@@ -481,11 +491,11 @@ The `MODULE_NAME` macro should use the `Plugin_` prefix convention for consisten
 ## Exempted Findings
 
 *Only present if one or more rules failed AND are exempted for {PluginName} in
-`Exemptions/thunder-plugin-exemptions.local.yaml`. Omit this entire section if there are none — do not
+`Exemptions/thunder-plugin-exemptions.local.yaml` or in the repository's `Exemptions/thunder-plugin-exemptions.yaml`. Omit this entire section if there are none — do not
 show an empty table.*
 
 **Table only — no per-finding detail blocks, no "What's wrong"/"Code found"/"Fix" expansion, and no
-Exemption Reason column** — exemptions have no reason field at all. Keep each row to one short line:
+Exemption Reason column**. When the exemption has a `reason` (repository file only), append ` (reason: <reason>)` to the Issue column. Keep each row to one short line:
 
 | Rule | Status | File | Line | Issue |
 |------|--------|------|------|-------|
@@ -522,7 +532,7 @@ final sorted position — never four numbers that drift apart.
 - **"Fix"** must show the corrected code with a brief comment explaining the change
 - If severity was downgraded (JUDGE step), add a **"Note:"** paragraph after the fix explaining why
 - After Detailed Findings, include a **Skipped Rules** table listing rules that were not applicable and why
-- After Skipped Rules, include an **Exempted Findings** section for any rule that failed but is exempted for `{PluginName}` (see Exemption Check) — a table only, one short row per finding (rule, status, file, line, one-line issue description); no per-finding detail block, and no Exemption Reason column (exemptions have no reason field). Omit this section entirely if there are none — never render it empty
+- After Skipped Rules, include an **Exempted Findings** section for any rule that failed but is exempted for `{PluginName}` (see Exemption Check) — a table only, one short row per finding (rule, status, file, line, one-line issue description); no per-finding detail block, and no Exemption Reason column (a `reason` from the repository file goes at the end of the Issue column). Omit this section entirely if there are none — never render it empty
 - Exempted findings are never counted in **Failed** in the header — they have their own **Exempted** count instead, and `Passed + Failed + Skipped + Exempted` must equal 92
 - UTF-8 encoding, LF line endings
 

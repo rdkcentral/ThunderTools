@@ -34,7 +34,37 @@ Follow "Mode 1 - Full plugin review" from the prompt for each plugin folder touc
   and follow the prompt's completeness sweep, file scoping and JUDGE step.
 
 Ignore the parts of the prompt that only apply inside VS Code: slash-command usage, the "Mandatory gate"
-chat statements, the local exemptions file, and the HTML report.
+chat statements, the local `Exemptions/` file in ThunderTools, and the HTML report. Use the repository's
+own exemptions file instead (next section).
+
+## 2a. Exemptions
+
+Search this pull request's repository, at the pull request's head commit, for files named
+`thunder-plugin-exemptions.yaml` inside a folder named `Exemptions`. The file can be anywhere in the
+repository.
+
+- If none is found, no rule is exempted. This is normal.
+- A repository should have exactly one such file, covering all of its plugins. If you find more than
+  one, still read them all and use every entry, and say in the review overview that they should be
+  merged into one. Format:
+
+      exemptions:
+        - rule_id: "rule_06"
+          scope: ["AppGateway"]
+          reason: "Legacy C API needs NULL"
+        - phase: "phase_6"
+          scope: "global"
+
+- An entry applies to a plugin when its `scope` is `"global"`, or lists either the plugin's folder name
+  (the last part of the plugin folder path, e.g. `AppGateway` or `plugin`) or the plugin's name (the
+  `MODULE_NAME` in its `Module.h` without the `Plugin_` prefix, e.g. `DeviceInfo`). Compare names
+  without regard to case. It selects rules with `rule_id`, `phase` or `category`, matched
+  as the prompt's "Step 1b - Load Exemptions" describes. `reason` is optional.
+- **Exemption is not skip.** Check every rule in full, exactly as if no exemptions existed. Only after a
+  finding's final severity is decided, check whether its rule is exempted for that plugin. An exempted
+  finding is still reported, in the `[Exempted <Severity>]` format in section 4.
+- In the review overview, name the exemptions file(s) you used, or say that none was found. If this
+  pull request adds or changes an exemptions file, list the rules it newly exempts and for which plugins.
 
 ## 3. Report only what this pull request introduces
 
@@ -60,6 +90,9 @@ finding must be its own inline review comment in this format:
 - Line 2: the problem. Line 3: `**Fix:**` with the solution, taken from the rule's fix guidance when it
   has some, otherwise derived from the rule and the code. The workflow uses lines 2 and 3 for the Issue
   and Solution columns.
+- For a finding whose rule is exempted (section 2a), Line 1 uses `[Exempted Violation]`,
+  `[Exempted Warning]` or `[Exempted Suggestion]` (the severity it would have had), and Line 2 ends with
+  `(exempted: <reason>)`, or `(exempted)` when the entry has no reason.
 - Non-PQA (general) comments must not use the `PQA` prefix or the suffix.
 - Report each PQA finding once: one comment per rule per line, even if several rules overlap.
 - Do not add a PQA table to the review overview; the workflow produces it.
