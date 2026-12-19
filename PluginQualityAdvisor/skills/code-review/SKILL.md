@@ -50,6 +50,7 @@ repository.
 
       exemptions:
         - rule_id: "rule_06"
+          description: "NULL vs nullptr (warning)"
           scope: ["AppGateway"]
           reason: "Legacy C API needs NULL"
         - phase: "phase_6"
@@ -59,7 +60,7 @@ repository.
   (the last part of the plugin folder path, e.g. `AppGateway` or `plugin`) or the plugin's name (the
   `MODULE_NAME` in its `Module.h` without the `Plugin_` prefix, e.g. `DeviceInfo`). Compare names
   without regard to case. It selects rules with `rule_id`, `phase` or `category`, matched
-  as the prompt's "Step 1b - Load Exemptions" describes. `reason` is optional.
+  as the prompt's "Step 1b - Load Exemptions" describes. `reason` is optional. `description` is only for people reading the file; never use it to match rules.
 - **Exemption is not skip.** Check every rule in full, exactly as if no exemptions existed. Only after a
   finding's final severity is decided, check whether its rule is exempted for that plugin. An exempted
   finding is still reported, in the `[Exempted <Severity>]` format in section 4.

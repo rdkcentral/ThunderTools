@@ -167,6 +167,34 @@ _ENTRY_ID_RE = re.compile(r'^\s*-\s*(rule_id|id|phase|category):\s*"([^"]*)"\s*$
 _SCOPE_LIST_RE = re.compile(r'^\s*scope:\s*\[(.*)\]\s*$')
 _SCOPE_STR_RE = re.compile(r'^\s*scope:\s*"([^"]*)"\s*$')
 _REASON_RE = re.compile(r'^\s*reason:\s*"((?:[^"\\]|\\.)*)"\s*$')
+_DESCRIPTION_RE = re.compile(r'^\s*description:\s*"((?:[^"\\]|\\.)*)"\s*$')
+
+_RULE_INDEX_CACHE = {}
+
+
+def rule_set_of(path):
+    return "plugin" if is_plugin_file(path) else "interface"
+
+
+def describe(key, value, rule_set):
+    """Human-readable description of an exemption selector, read live from the rules YAML, e.g.
+    'No sleep() in Plugin Code (warning)' for rule_82, or None if the rules file does not know it."""
+    if rule_set not in _RULE_INDEX_CACHE:
+        _RULE_INDEX_CACHE[rule_set] = load_rule_index(rule_set)
+    index = _RULE_INDEX_CACHE[rule_set]
+    if key in ("rule_id", "id"):
+        info = index.get(value)
+        if not info:
+            return None
+        name, severity = info.get("name"), info.get("severity")
+        if not name:
+            return None
+        return f"{name} ({severity})" if severity else name
+    group = value if key == "category" else (value if value.endswith("_checkpoints") else value + "_checkpoints")
+    count = sum(1 for info in index.values() if info.get("group") == group)
+    if not count:
+        return None
+    return f"{GROUP_LABELS.get(group, group)} ({count} rule{'s' if count != 1 else ''})"
 
 
 def is_plugin_file(path):
@@ -193,7 +221,8 @@ def load_exemptions(path):
             if m:
                 if current is not None:
                     entries.append(current)
-                current = {"key": m.group(1), "value": m.group(2), "scope": "global", "reason": None}
+                current = {"key": m.group(1), "value": m.group(2), "scope": "global", "reason": None,
+                           "description": None}
                 continue
 
             if current is None:
@@ -202,6 +231,10 @@ def load_exemptions(path):
             m = _REASON_RE.match(line)
             if m:
                 current["reason"] = re.sub(r'\\(.)', r'\1', m.group(1))
+                continue
+            m = _DESCRIPTION_RE.match(line)
+            if m:
+                current["description"] = re.sub(r'\\(.)', r'\1', m.group(1))
                 continue
 
             m = _SCOPE_LIST_RE.match(line)
@@ -217,6 +250,11 @@ def load_exemptions(path):
     if current is not None:
         entries.append(current)
 
+    # The description is only informational: refresh it from the current rules, and keep the one in
+    # the file only for a rule the rules file no longer knows.
+    rule_set = rule_set_of(path)
+    for e in entries:
+        e["description"] = describe(e["key"], e["value"], rule_set) or e["description"]
     return entries
 
 
@@ -239,6 +277,7 @@ def save_exemptions(path, entries):
     lines = []
     if is_plugin_file(path):
         lines.append("# Thunder PluginQualityAdvisor rule exemptions for the plugins in this repository.")
+        lines.append("# description: filled in from the rules file, for reading only (not used to match rules).")
         lines.append('# scope: "global" (every plugin) or a list of plugin names or folder names. Exempted rules are still')
         lines.append("# checked and reported, but listed as exempted instead of failing the review.")
         lines.append("# Managed with ThunderTools/PluginQualityAdvisor/exempt_manager.py.")
@@ -248,6 +287,9 @@ def save_exemptions(path, entries):
         lines.append("exemptions:")
         for e in entries:
             lines.append(f'  - {e["key"]}: "{e["value"]}"')
+            description = describe(e["key"], e["value"], rule_set_of(path)) or e.get("description")
+            if description:
+                lines.append(f'    description: {quote_reason(description)}')
             lines.append(f'    scope: {format_scope(e["scope"] or "global")}')
             if e.get("reason"):
                 lines.append(f'    reason: {quote_reason(e["reason"])}')
@@ -272,10 +314,13 @@ def print_current_state(entries):
     if not entries:
         print("No exemptions recorded yet.")
         return
-    print(f"{'#':<4}{'Identifier':<16}{'Scope':<28}{'Reason'}")
-    print("-" * 70)
+    print(f"{'#':<4}{'Identifier':<16}{'Description':<42}{'Scope':<24}{'Reason'}")
+    print("-" * 100)
     for i, e in enumerate(entries, start=1):
-        print(f"{i:<4}{e['value']:<16}{scope_display(e['scope']):<28}{e.get('reason') or '-'}")
+        desc = e.get("description") or "-"
+        if len(desc) > 40:
+            desc = desc[:39] + "…"
+        print(f"{i:<4}{e['value']:<16}{desc:<42}{scope_display(e['scope']):<24}{e.get('reason') or '-'}")
 
 
 # ===========================================================================

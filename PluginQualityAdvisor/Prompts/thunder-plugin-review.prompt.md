@@ -81,6 +81,7 @@ All rules produce the same output format. There is no distinction between "phase
 ```yaml
 exemptions:
   - rule_id: "rule_06"
+    description: "NULL vs nullptr (warning)"   # for people reading the file only; never used to match rules
     scope: ["AppGateway"]               # "global", or plugin names / plugin folder names
     reason: "Legacy C API needs NULL"   # optional
 ```

@@ -217,11 +217,17 @@ reviewed with the plugin:
 ```yaml
 exemptions:
   - rule_id: "rule_06"
+    description: "NULL vs nullptr (warning)"   # filled in by the CLI
     scope: ["AppGateway"]               # specific plugins
     reason: "Legacy C API needs NULL"   # optional
   - phase: "phase_6"
+    description: "Phase 6 - Configuration (3 rules)"
     scope: "global"                     # every plugin in the repository
 ```
+
+`description` is filled in by the CLI from the rules file (rule name and severity, or the phase/category
+name and its number of rules) so the file is easy to read. It is refreshed whenever the CLI changes the
+file and is never used to match rules; only `rule_id`, `phase` and `category` are.
 
 **Scope:**
 
