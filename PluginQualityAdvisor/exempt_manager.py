@@ -637,8 +637,9 @@ def build_parser():
 
 def ask_rule_set():
     print("Which rule set?")
-    print("  [1] Plugin rules (85 rules)")
-    print("  [2] Interface rules (19 rules)")
+    # Counts are read live from the rules YAML so they never go stale.
+    print(f"  [1] Plugin rules ({len(load_rule_index('plugin'))} rules)")
+    print(f"  [2] Interface rules ({len(load_rule_index('interface'))} rules)")
     choice = input("> ").strip()
     return "interface" if choice == "2" else "plugin"
 

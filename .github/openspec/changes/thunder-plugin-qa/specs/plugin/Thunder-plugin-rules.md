@@ -1,4 +1,7 @@
-# Thunder Plugin Rules — v3.4.0
+# Thunder Plugin Rules — v3.11.0
+
+> Human-readable reference for `ThunderTools/PluginQualityAdvisor/rules/thunder-plugin-rules.yaml` (the source of truth).
+> 92 rules: 40 phase checkpoints (rule_01–rule_38, rule_85 and rule_92) + 52 holistic rules (rule_39–rule_84 and rule_86–rule_91). rule_93 was merged into rule_70 in v3.11.0.
 
 ### Severity Levels
 
@@ -41,7 +44,7 @@
 | [rule_25](#rule_25) | service->Register/Unregister Pairing | violation | Lifecycle |
 | [rule_26](#rule_26) | Initialize Returns Error String on Failure | violation | Lifecycle |
 | [rule_27](#rule_27) | No Manual Deinitialize() in Initialize | violation | Lifecycle |
-| [rule_28](#rule_28) | Destructor Must Be Empty | violation | Lifecycle |
+| [rule_28](#rule_28) | No Plugin Lifecycle Dependencies in Destructor | violation | Lifecycle |
 | [rule_29](#rule_29) | JSON-RPC Register/Unregister Pairing | violation | Implementation |
 | [rule_30](#rule_30) | SinkType Pattern for Subscribers | violation | Implementation |
 | [rule_31](#rule_31) | No Hardcoded Paths | violation | Implementation |
@@ -51,8 +54,10 @@
 | [rule_35](#rule_35) | Config Core::JSON::Container | violation | Configuration |
 | [rule_36](#rule_36) | No Hardcoded Numeric Tuning Parameters | suggestion | Configuration |
 | [rule_37](#rule_37) | CXX_STANDARD Uses Thunder Variable | violation | CMake |
+| [rule_85](#rule_85) | JSON-RPC Definitions Library Linked | violation | CMake |
+| [rule_92](#rule_92) | Thunder Libraries Linked for Included Headers | violation | CMake |
 | [rule_38](#rule_38) | COM Methods Return Core::hresult | violation | COM Interface |
-| [rule_39](#rule_39) | #pragma once (all headers) | suggestion | Conventions |
+| [rule_39](#rule_39) | #pragma once | suggestion | Conventions |
 | [rule_40](#rule_40) | Apache 2.0 Copyright Header | suggestion | Conventions |
 | [rule_41](#rule_41) | Reverse-Order Cleanup | violation | Lifecycle Integrity |
 | [rule_42](#rule_42) | Observer Locking | violation | Concurrency |
@@ -66,7 +71,7 @@
 | [rule_50](#rule_50) | File Descriptors / Sockets Wrapped in RAII | violation | Resource Management |
 | [rule_51](#rule_51) | Config Errors Return Non-Empty from Initialize | violation | Lifecycle Integrity |
 | [rule_52](#rule_52) | interface->Register/Unregister Pairing | violation | JSON-RPC Compliance |
-| [rule_53](#rule_53) | Handler Registration Order | violation | JSON-RPC Compliance |
+| [rule_53](#rule_53) | Handler Registration Order in Initialize/Deinitialize | violation | JSON-RPC Compliance |
 | [rule_54](#rule_54) | Use Core::ERROR_* for Handler Failure Codes | violation | JSON-RPC Compliance |
 | [rule_55](#rule_55) | Event Constants and Typed JSON Payloads | warning | JSON-RPC Compliance |
 | [rule_56](#rule_56) | COM Reference Counting Correctness | violation | COM Safety |
@@ -83,7 +88,7 @@
 | [rule_67](#rule_67) | Observer Classes Private and Nested | suggestion | Conventions |
 | [rule_68](#rule_68) | No Deprecated JSON-RPC APIs | violation | JSON-RPC Compliance |
 | [rule_69](#rule_69) | INTERFACE_MAP Mandatory | violation | Conventions |
-| [rule_70](#rule_70) | No printf — Use Thunder Tracing | warning | Code Quality |
+| [rule_70](#rule_70) | Logging Uses Thunder TRACE Only (No printf) | warning | Code Quality |
 | [rule_71](#rule_71) | No ILocalDispatcher Usage | violation | Inter-Plugin Design |
 | [rule_72](#rule_72) | No AddRef/Release/QueryInterface Override | violation | COM Safety |
 | [rule_73](#rule_73) | Use PluginSmartInterfaceType for Persistent COMRPC Proxies | warning | Inter-Plugin Design |
@@ -98,6 +103,12 @@
 | [rule_82](#rule_82) | No sleep() in Plugin Code | warning | Concurrency |
 | [rule_83](#rule_83) | No Heavy Work in Initialize() | violation | Lifecycle Integrity |
 | [rule_84](#rule_84) | No Override of JSONRPC Dispatch Methods | warning | JSON-RPC Compliance |
+| [rule_86](#rule_86) | No RPC Client Loopback to Thunder for Inter-Plugin Access | violation | Inter-Plugin Design |
+| [rule_87](#rule_87) | Use Subsystems Instead of a Provider Plugin for Availability | suggestion | Inter-Plugin Design |
+| [rule_88](#rule_88) | No Acquired-but-Unused COM Interfaces | warning | COM Safety |
+| [rule_89](#rule_89) | Mutex Unlocked Only by the Locking Thread | violation | Concurrency |
+| [rule_90](#rule_90) | Single Root() Per Plugin With Complete OOP Handling | warning | Inter-Plugin Design |
+| [rule_91](#rule_91) | No Activating Other Plugins From Plugin Code | violation | Inter-Plugin Design |
 
 ---
 
@@ -309,11 +320,11 @@ _service = nullptr;
 
 **No QueryInterfaceByCallsign as Member** | `violation` | *Conditional: skip if no `QueryInterfaceByCallsign()` calls exist*
 
-**What to check:** The result of `QueryInterfaceByCallsign()` must be used transiently — acquired, used, and released within the same scope. It must never be stored as a class member variable.
+**What to check:** The result of `QueryInterfaceByCallsign()` must be used transiently — acquired, checked for `nullptr`, used, and released within the same scope. It must never be stored as a raw class member variable (storing it via `PluginSmartInterfaceType` is acceptable), and never used without a `nullptr` check — a null result means the target plugin is unavailable. Each offending call site is reported as its own rule_09 finding.
 
 **Where to look:** All `QueryInterfaceByCallsign()` call sites and the storage of their return values.
 
-**Violation pattern:** `QueryInterfaceByCallsign()` result stored as a member variable.
+**Violation pattern:** `QueryInterfaceByCallsign()` result stored as a raw member variable or used without a `nullptr` check.
 
 ```cpp
 // WRONG:
@@ -329,7 +340,7 @@ if (plugin != nullptr) {
 }
 ```
 
-**Citation format:** `[PluginName.cpp:LINE] QueryInterfaceByCallsign() result stored as member variable`
+**Citation format:** `[PluginName.cpp:LINE] QueryInterfaceByCallsign() result stored as raw member variable or used without nullptr check`
 
 ---
 
@@ -731,6 +742,8 @@ void Deinitialize(PluginHost::IShell* service) {
 
 **What to check:** The plugin class constructor body must be empty — no initialization logic, no resource acquisition, no system calls. All initialization belongs in `Initialize()`. Member initializer lists with null/default values are acceptable. Exception: `SYSLOG`/`TRACE` lifecycle tracing calls are harmless and are not flagged.
 
+JSON-RPC method registration in the constructor (`Register<>()`, `Property<>()`, `Exchange::JXxx::Register(*this, ...)`, `RegisterAll()`, or the rdkservices `registerMethod()` helper) is non-trivial logic: the methods become callable as soon as the object exists, before `Initialize()` has run, so a call can reach a plugin with no `IShell`, no configuration and null members. This also applies to a helper base class constructor (e.g. `AbstractPlugin`) when its source is part of the reviewed code. This case is also reported by rule_29.
+
 **Where to look:** Plugin class constructor definition.
 
 **Violation pattern:** Constructor body contains non-trivial initialization logic (beyond lifecycle logging).
@@ -749,6 +762,14 @@ Dictionary::Dictionary()
 {
     // empty
 }
+
+// WRONG: JSON-RPC methods callable before Initialize()
+DisplayInfo::DisplayInfo() : PluginHost::JSONRPC() {
+    Register<void, JsonData::DisplayInfo::DisplayinfoData>(_T("displayinfo"), &DisplayInfo::get_displayinfo, this);
+}
+
+// Correct: register in Initialize() once the handlers' dependencies are ready
+// (reference: ThunderNanoServices Cobalt/Cobalt.cpp)
 ```
 
 **Citation format:** `[PluginName.cpp:LINE] Constructor contains initialization logic`
@@ -857,29 +878,29 @@ string Initialize(PluginHost::IShell* service) {
 
 ### rule_28
 
-**Destructor Must Be Empty** | `violation`
+**No Plugin Lifecycle Dependencies in Destructor** | `violation`
 
-**What to check:** The plugin destructor body must be completely empty. All resource cleanup belongs in `Deinitialize()`. Exception: `SYSLOG`/`TRACE` lifecycle tracing calls are harmless and are not flagged.
+**What to check:** The plugin destructor must not contain logic that depends on the plugin lifecycle (`Initialize()`/`Deinitialize()`) — no `Release()` on COM interfaces acquired in `Initialize()`, no `Unregister()` calls, no `service->*` interactions. That cleanup belongs in `Deinitialize()`. General C++ cleanup that does not depend on framework or lifecycle state (e.g. deleting plain C++ objects, closing handles not managed by the framework) is acceptable. `SYSLOG`/`TRACE` lifecycle tracing calls are harmless and are not flagged.
 
 **Where to look:** Plugin class destructor definition.
 
-**Violation pattern:** Destructor contains cleanup logic or resource release beyond lifecycle logging.
+**Violation pattern:** Destructor contains logic that depends on the plugin lifecycle (framework pointers, COM interfaces, service registrations).
 
 ```cpp
 // WRONG:
 Dictionary::~Dictionary() {
     if (_service != nullptr) {
-        _service->Release();
+        _service->Release();   // depends on plugin lifecycle — belongs in Deinitialize()
     }
 }
 
 // Correct:
 Dictionary::~Dictionary() {
-    // empty
+    // No plugin lifecycle dependencies here — cleanup is in Deinitialize()
 }
 ```
 
-**Citation format:** `[PluginName.cpp:LINE] Destructor contains cleanup logic — move to Deinitialize()`
+**Citation format:** `[PluginName.cpp:LINE] Destructor contains plugin lifecycle-dependent logic — move to Deinitialize()`
 
 ---
 
@@ -889,13 +910,15 @@ Dictionary::~Dictionary() {
 
 ### rule_29
 
-**JSON-RPC Register/Unregister Pairing** | `violation` | *Conditional: skip if plugin registers no JSON-RPC handlers*
+**JSON-RPC Register/Unregister Pairing** | `violation` | *Conditional: skip if plugin registers no JSON-RPC handlers anywhere*
 
-**What to check:** Every JSON-RPC handler registered via `JSONRPC::Register()` in `Initialize()` must be unregistered via `JSONRPC::Unregister()` in `Deinitialize()`. Missing unregistration causes stale handler references after plugin deactivation.
+**What to check:** Every JSON-RPC handler must be registered in `Initialize()` — not in the constructor — and unregistered in `Deinitialize()`.
+- A handler registered in the constructor (`Register<>()`, `Property<>()`, `Exchange::JXxx::Register(*this, ...)`, `registerMethod()`) is callable before `Initialize()` has set up `IShell`, configuration and members. A plugin's lifecycle is guaranteed only between `Initialize()` and `Deinitialize()`. Register in `Initialize()` after the objects the handlers use are ready (reference: ThunderNanoServices `Cobalt/Cobalt.cpp` calls `RegisterAll()` and `Exchange::JApplication::Register(*this, _application)` only after `_application` is obtained). This case is also reported by rule_24.
+- Every handler registered in `Initialize()` needs a matching `Unregister()` (or `JXxx::Unregister(*this)` / `UnregisterAll()`) in `Deinitialize()`. Unregistering only in the destructor does not count. Missing unregistration causes stale handler references after plugin deactivation.
 
-**Where to look:** `Initialize()` for `Register()` calls; `Deinitialize()` for matching `Unregister()` calls.
+**Where to look:** The constructor, `Initialize()` and any helper they call for registrations; `Deinitialize()` for matching unregistrations.
 
-**Violation pattern:** JSON-RPC handler registered but not unregistered.
+**Violation pattern:** JSON-RPC handler registered in the constructor, or registered in `Initialize()` but not unregistered in `Deinitialize()`.
 
 ```cpp
 // WRONG:
@@ -910,9 +933,22 @@ void Deinitialize(PluginHost::IShell* service) {
 void Deinitialize(PluginHost::IShell* service) {
     Unregister(_T("method"));
 }
+
+// WRONG: registered in the constructor — callable before Initialize()
+PluginName::PluginName() : PluginHost::JSONRPC() {
+    Register<Params, Result>(_T("method"), &PluginName::Method, this);
+}
+
+// Correct: constructor stays empty; register in Initialize(), unregister in Deinitialize()
+PluginName::PluginName() : PluginHost::JSONRPC() { }
+string PluginName::Initialize(PluginHost::IShell* service) {
+    // ... set up everything the handlers use ...
+    Register<Params, Result>(_T("method"), &PluginName::Method, this);
+    return string();
+}
 ```
 
-**Citation format:** `[PluginName.cpp:LINE] JSON-RPC handler registered but not unregistered`
+**Citation format:** `[PluginName.cpp:LINE] JSON-RPC handler registered in constructor / not unregistered in Deinitialize()`
 
 ---
 
@@ -1138,6 +1174,85 @@ set_target_properties(${MODULE_NAME} PROPERTIES CXX_STANDARD ${CXX_STD})
 ```
 
 **Citation format:** `[CMakeLists.txt:LINE] CXX_STANDARD hardcoded — use ${CXX_STD}`
+
+---
+
+### rule_85
+
+**JSON-RPC Definitions Library Linked** | `violation` | *Conditional: skip if the plugin includes no generated JSON-RPC header*
+
+**What to check:** If any plugin source file includes a generated JSON-RPC header (`interfaces/json/J*.h`, `interfaces/json/JsonData_*.h`, `qa_interfaces/json/*`, or `example_interfaces/json/*`), `CMakeLists.txt` must call `find_package(${NAMESPACE}Definitions REQUIRED)` and link `${NAMESPACE}Definitions::${NAMESPACE}Definitions` to the plugin target. An equivalent compatibility shim is also accepted: a `find_package(WPEFrameworkDefinitions)` fallback paired with an `ALIAS` target providing the same `${NAMESPACE}Definitions::${NAMESPACE}Definitions` interface.
+
+**Where to look:** `#include` lines in every plugin source file, then the `find_package` and `target_link_libraries` calls in `CMakeLists.txt`.
+
+**Violation pattern:** Plugin includes generated JSON-RPC headers but `CMakeLists.txt` never finds or links the Definitions library.
+
+```cmake
+# WRONG: JSON-RPC headers included, but Definitions library never linked
+find_package(${NAMESPACE}Plugins REQUIRED)
+target_link_libraries(${MODULE_NAME} PRIVATE ${NAMESPACE}Plugins::${NAMESPACE}Plugins)
+
+# Correct: also find_package and link the Definitions library
+find_package(${NAMESPACE}Plugins REQUIRED)
+find_package(${NAMESPACE}Definitions REQUIRED)
+target_link_libraries(${MODULE_NAME}
+    PRIVATE
+        ${NAMESPACE}Plugins::${NAMESPACE}Plugins
+        ${NAMESPACE}Definitions::${NAMESPACE}Definitions)
+```
+
+**Citation format:** `[CMakeLists.txt:LINE] Generated JSON-RPC headers used but ${NAMESPACE}Definitions not linked`
+
+---
+
+### rule_92
+
+**Thunder Libraries Linked for Included Headers** | `violation` | *Conditional: skip if the plugin only includes headers that `${NAMESPACE}Plugins` already provides*
+
+**What to check:** For every Thunder header the plugin includes (all sources and headers, including `Module.h` and includes under `#if`), the library that provides it must be linked to the target that compiles that file. rule_85 keeps the generated JSON-RPC (`interfaces/json/...`) case.
+
+| Include folder | Library | Linked how |
+|---|---|---|
+| `core/`, `com/`, `messaging/`, `plugins/`, `warningreporting/`, legacy `tracing/tracing.h` | Core, COM, Messaging, Plugins, WarningReporting | Already provided: `${NAMESPACE}Plugins` links them PUBLIC |
+| `interfaces/I*.h` | — | Header-only, nothing to link |
+| `websocket/` | `${NAMESPACE}WebSocket` | Link explicitly (Plugins links it PRIVATE) |
+| `cryptalgo/` | `${NAMESPACE}Cryptalgo` | Link explicitly (Plugins links it PRIVATE) |
+| `localtracer/`, `privilegedrequest/`, `processcontainers/`, `hibernate/` | `${NAMESPACE}LocalTracer`, `PrivilegedRequest`, `ProcessContainers`, `Hibernate` | Link explicitly |
+| `bluetooth/` (`bluetooth/audio/`) | `${NAMESPACE}Bluetooth` (`BluetoothAudio`) | Link explicitly |
+| `definitions/definitions.h` | `${NAMESPACE}Definitions` | Link explicitly (see also rule_85) |
+| ThunderClientLibraries: `cryptography/`, `securityagent/`, `compositor/`, `ocdm/`, ... | the matching client library | Link explicitly |
+
+Also a violation: a package that is `find_package`d but never passed to `target_link_libraries`, a link that is only in another `if()` branch than the include, or an include guarded by a macro CMake sets when the package is found while the library is not linked in that case. A header that is included but unused is reported too — the fix is to remove the include.
+
+**Why:** a plugin is a shared library built with undefined symbols allowed, so a missing link still compiles and links. The symbol resolves only at load time because the Thunder process happens to have the library loaded. It breaks with `-Wl,--no-undefined`, in unit-test binaries that link the plugin code, and whenever Thunder stops pulling that library in. Without `find_package` the library's include directories and compile definitions are missing too.
+
+**Real examples:** rdkservices Messenger calls `Crypto::SHA1` (`cryptalgo/Hash.h`) without Cryptalgo; ThunderNanoServices NetworkControl calls `Crypto::Random` without Cryptalgo; rdkservices XCast includes `securityagent/SecurityTokenUtil.h` and calls `find_package(WPEFrameworkSecurityUtil)` but never links it; rdkservices HdmiCecSink / HdmiCec_2 include `websocket/URL.h` and use nothing from it.
+
+**Where to look:** `#include` lines in every plugin source and header, then the `find_package` and `target_link_libraries` calls (with their `if()` branches) in `CMakeLists.txt`.
+
+**Violation pattern:** Plugin includes a Thunder header but `CMakeLists.txt` never links the library that provides it.
+
+```cmake
+# WRONG: Messenger.cpp includes cryptalgo/Hash.h and uses Crypto::SHA1, Cryptalgo never linked
+find_package(${NAMESPACE}Plugins REQUIRED)
+target_link_libraries(${MODULE_NAME} PRIVATE ${NAMESPACE}Plugins::${NAMESPACE}Plugins)
+
+# Correct: find and link every library whose headers are used
+find_package(${NAMESPACE}Plugins REQUIRED)
+find_package(${NAMESPACE}Cryptalgo REQUIRED)
+target_link_libraries(${MODULE_NAME} PRIVATE
+    ${NAMESPACE}Plugins::${NAMESPACE}Plugins
+    ${NAMESPACE}Cryptalgo::${NAMESPACE}Cryptalgo)
+
+# WRONG: package found but never linked (XCast)
+find_package(WPEFrameworkSecurityUtil)
+# Correct:
+if(WPEFRAMEWORK_SECURITYUTIL_FOUND)
+    target_link_libraries(${MODULE_NAME} PRIVATE ${WPEFRAMEWORK_SECURITYUTIL_LIBRARIES})
+endif()
+```
+
+**Citation format:** `[CMakeLists.txt:LINE] <header> included at [File:LINE] but ${NAMESPACE}<Lib> not linked`
 
 ---
 
@@ -1596,7 +1711,7 @@ void Deinitialize(...) {
 
 ### rule_53
 
-**Handler Registration Order** | `violation` | Category: JSON-RPC Compliance
+**Handler Registration Order in Initialize/Deinitialize** | `violation` | Category: JSON-RPC Compliance
 
 **What to check:** (1) Notification handlers must be registered **after** the interfaces they observe are fully acquired. (2) `service->Unregister()` must be the **FIRST** operation in `Deinitialize()` — before any resource release, interface release, or state teardown. The plugin must stop receiving `IPlugin::INotification` callbacks before it begins releasing its own resources. If `Unregister()` happens late, a notification callback can fire on a partially-deinitialized plugin and access already-released state.
 
@@ -2082,24 +2197,49 @@ Register<JsonData::SetParams, JsonData::SetResult>(_T("method"), &Plugin::Method
 
 ### rule_70
 
-**No printf — Use Thunder Tracing** | `warning` | Category: Code Quality
+**Logging Uses Thunder TRACE Only (No printf)** | `warning` | Category: Code Quality
 
-**What to check:** The plugin must be free of `printf`, `fprintf`, `std::cout`, `std::cerr`, and similar direct output calls — using Thunder tracing (`TRACE`, `TRACE_L1`, `SYSLOG`) exclusively.
+**What to check:** The plugin logs **only** through Thunder's TRACE macros — nothing else.
 
-**Where to look:** All source files in the plugin.
+> v3.11.0: rule_93 ("Logging Uses Thunder TRACE Only") was merged into this rule, which previously covered only direct `printf` / `cout` calls. rule_93 is retired and not reused.
 
-**Violation pattern:** Direct output call (`printf`, `std::cout`, etc.) found in plugin code.
+| | Logging |
+|---|---|
+| ✅ Allowed | `TRACE(Trace::Information / Warning / Error / Fatal / Initialisation / Text, (...))`, or a plugin-defined TRACING category · `TRACE_GLOBAL` · `TRACE_DURATION` / `TRACE_DURATION_GLOBAL` · `TRACE_L1`–`TRACE_L5` (debug-only, compiled out unless `_TRACE_LEVEL > 0`) · a helper macro whose definition expands **only** to these |
+| ❌ Flagged | Direct console output: `printf` / `vprintf` / `fprintf(stdout\|stderr)` / `vfprintf` / `fputs`/`putchar` to stdout/stderr / `write()` to fd 1 or 2 / `std::cout` / `std::cerr` (one mechanism) · Thunder `SYSLOG` / `SYSLOG_GLOBAL` / `SYSLOG_ANNOUNCE` · RDK `LOGINFO` / `LOGERR` / `LOGWARN` / `LOGDBG` / `LOGTRACE` (`helpers/UtilsLogging.h`, `fprintf(stderr)` in a macro) · plugin logger families (`NMLOG_*`, `DSLOG_*`, `MIRACASTLOG_*`, `TTSLOG_*`, `SAPLOG_*`, `MM_LOG*`) unless they expand only to TRACE · `syslog()` · `RDK_LOG` · GLib `g_message` / `g_print` / `g_warning` / `g_debug` · `std::clog` · `puts` / `perror` · third-party or custom file loggers |
 
-**Citation format:** `[PluginName.cpp:LINE] printf/cout used — use Thunder TRACE/SYSLOG`
+Report **one finding per mechanism** (macro family or API), with its definition, up to 5 call sites and the total count — not one finding per line. In the rdkcentral repositories `LOGINFO`/`LOGERR` alone appear in more than 1,000 files.
+
+**Why:** TRACE goes through Thunder's messaging framework. Every message is tagged with module and category, categories can be switched on and off per plugin at runtime, disabled messages are not even formatted, and output goes wherever the platform routes Thunder messages. Other loggers always format and write, cannot be filtered per plugin, interleave on stdout/stderr, and bypass Thunder's routing.
+
+**Not flagged:** standalone programs with their own `main()`, test and mock code, vendored third-party sources, formatting into a buffer (`sprintf`, `snprintf`, `std::ostringstream`, `Core::Format`) — it prints nothing — `fprintf` to a data file, `ASSERT`, JSON-RPC responses and event payloads, and data files that are not logs.
+
+```cpp
+// WRONG
+printf("volume=%d\n", volume);                                // direct console output
+LOGINFO("volume=%d", volume);                                  // RDK helper: fprintf(stderr) in a macro
+SYSLOG(Logging::Startup, (_T("Plugin started")));             // project rule: TRACE only
+syslog(LOG_ERR, "open failed: %s", path.c_str());
+
+// Correct
+TRACE(Trace::Information, (_T("volume=%d"), volume));
+TRACE(Trace::Initialisation, (_T("Plugin started")));
+TRACE(Trace::Error, (_T("open failed: %s"), path.c_str()));
+
+// Smallest fix when a shared helper is used everywhere: make the helper expand to TRACE
+// #define LOGINFO(fmt, ...) TRACE(Trace::Information, (_T(fmt), ##__VA_ARGS__))
+```
+
+**Citation format:** `[PluginName.cpp:LINE] <mechanism> used for logging (<N> calls) — use Thunder TRACE`
 
 ---
 
 
 ---
 
-## Extended Rules (rule_71 – rule_84)
+## Extended Rules (rule_71 – rule_84, rule_86 – rule_91)
 
-These rules were added from field review and cover advanced patterns: ILocalDispatcher misuse, AddRef/Release override, COMRPC proxy safety, WorkerPool preference, COMRPC re-entrancy, IController misuse, no curl, no process spawning, no hardcoded callsigns, ProxyType, Core env APIs, no sleep, heavy Initialize, and JSONRPC dispatch override.
+These rules were added from field review and cover advanced patterns: ILocalDispatcher misuse, AddRef/Release override, COMRPC proxy safety, WorkerPool preference, COMRPC re-entrancy, IController misuse, no curl, no process spawning, no hardcoded callsigns, ProxyType, Core env APIs, no sleep, heavy Initialize, JSONRPC dispatch override, and (rule_86–rule_89, from the RDKV Thunder usage review) RPC client loopback to Thunder, subsystems instead of a provider plugin for availability, acquired-but-unused COM interfaces, mutexes unlocked only by the locking thread, a single Root() per plugin with complete OOP handling, and no activating other plugins from plugin code. (Logging only through Thunder TRACE is rule_70.)
 
 ---
 
@@ -2149,13 +2289,36 @@ These rules were added from field review and cover advanced patterns: ILocalDisp
 
 **Prefer WorkerPool for Background Tasks** | `warning` | Category: Concurrency
 
-**What to check:** The plugin should prefer Core::WorkerPool jobs over raw thread spawning (std::thread, pthread_create) for one-shot or periodic background tasks. WorkerPool jobs are managed, thread-pooled, and integrate with Thunder's shutdown.
+**What to check:** The plugin should use Core::WorkerPool jobs instead of raw thread spawning (std::thread, pthread_create) for one-shot or periodic background tasks. WorkerPool jobs are managed, thread-pooled, and integrate with Thunder's shutdown.
 
-**Where to look:** All background work and thread usage.
+**Detached threads — strict, no exceptions:** every `std::thread` (or pthread) that is detached — `.detach()`, `pthread_detach()`, or a thread object that nothing ever joins — is flagged, one finding per detach site. This includes the "one-shot" pattern: a thread created for a single job (in a notification callback, a JSON-RPC handler, or a per-request helper) and immediately detached. No justification is accepted (short task, "safe" comment, "runs only once"), and the finding is never skipped because the thread body looks harmless.
 
-**Violation pattern:** Raw thread used where WorkerPool job would be more appropriate.
+Why: a new OS thread is created for every job instead of reusing a WorkerPool thread; a burst of events creates a burst of threads; a detached thread cannot be waited for or cancelled, so it can run after `Deinitialize()` and touch destroyed members (rule_61 also reports it when nothing guarantees the thread ends before `Deinitialize()` returns); it does not take part in Thunder's shutdown.
 
-**Citation format:** `[PluginName.cpp:LINE] Raw thread — prefer Core::WorkerPool job`
+**Correct alternatives:**
+- Repeating or re-triggered job: a member `Core::WorkerPool::JobType<T&>` created in the constructor with `*this`, started with `Submit()` / `Reschedule(time)`, work in `T::Dispatch()`, `Revoke()`d in `Deinitialize()`. Reference: ThunderNanoServicesRDK `WebBridge/WebBridge.h:175` (`_cleaner`) — add the `Revoke()` that the reference omits (rule_49).
+- Single fire-and-forget job: `Core::IWorkerPool::Instance().Submit(Core::ProxyType<Core::IDispatch>(...))`, guarded so it cannot use the plugin after `Deinitialize()` (rule_49).
+
+A joined, long-lived worker thread (started in `Initialize()`, joined in `Deinitialize()`) is still reported as a warning to prefer WorkerPool, but only detached threads are strict.
+
+**Where to look:** Every thread creation in every file (including lambdas passed to `std::thread` and helper functions); follow each thread object to its `join()` or `detach()`.
+
+**Violation pattern:** Detached one-shot thread, or raw thread used where a WorkerPool job fits.
+
+```cpp
+// WRONG: new thread per event, detached — cannot be waited for or cancelled
+void StateChange(const PluginHost::IStateControl::state state) override {
+    std::thread worker([=]() { DoHibernate(callsign); });
+    worker.detach();
+}
+
+// Correct: one job object owned by the plugin, run on the WorkerPool
+Core::WorkerPool::JobType<Plugin&> _job;          // member, constructed with _job(*this)
+void StateChange(...) override { _job.Submit(); } // work happens in Plugin::Dispatch()
+void Deinitialize(PluginHost::IShell*) override { _job.Revoke(); /* ... */ }
+```
+
+**Citation format:** `[PluginName.cpp:LINE] Detached thread — use Core::WorkerPool job` / `[PluginName.cpp:LINE] Raw thread — prefer Core::WorkerPool job`
 
 ---
 
@@ -2296,5 +2459,243 @@ These rules were added from field review and cover advanced patterns: ILocalDisp
 **Violation pattern:** Override of internal JSONRPC dispatch method found.
 
 **Citation format:** `[PluginName.cpp:LINE] JSONRPC Dispatch override — use Register() pattern`
+
+---
+
+### rule_86
+
+**No RPC Client Loopback to Thunder for Inter-Plugin Access** | `violation` | Category: Inter-Plugin Design
+
+**What to check:** Plugin code (it runs inside Thunder or already holds the plugin's `IShell*`) must not open a client link back to its own Thunder instance to reach another plugin's interface — no `RPC::CommunicatorClient`, `JSONRPC::LinkType`, or `JSONRPC::SmartLinkType` pointed at Thunder's own COM-RPC or JSON-RPC endpoint. Such a call leaves the process through a socket and comes straight back in, is serialised for no reason, and takes a Thunder WorkerPool thread for every call — which slows startup, when the pool is already constrained, and can cause timeouts or deadlocks.
+
+**Use instead:**
+- Transient access: `service->QueryInterfaceByCallsign<T>(callsign)` → `nullptr` check → use → `Release()`. Thunder sets up the proxy automatically if the target plugin runs out-of-process. Reference: `ThunderNanoServices/Svalbard/CryptographyRPC.cpp`.
+- Persistent dependency: `RPC::PluginSmartInterfaceType<T>` with `Open(service, callsign)` and `Interface()` per use. Reference: `ThunderNanoServices/examples/PluginSmartInterfaceType` (Castor → Pollux).
+- Take the callsign from configuration (see rule_79).
+
+**Not flagged:** standalone programs with their own `main()` (test clients, tools); links to a different server that is not Thunder (e.g. a compositor server); server-side `RPC::Communicator` listeners; `QueryInterfaceByCallsign` and `PluginSmartInterfaceType` themselves. If the code does not show whether the link's address resolves to Thunder, report the finding downgraded to `warning` rather than dropping it. A `SmartLinkType` loopback is reported under both rule_11 and rule_86.
+
+**Where to look:** Every `CommunicatorClient`, `JSONRPC::LinkType`, and `JSONRPC::SmartLinkType` in the plugin, the address each one connects to, and what is acquired or called through it.
+
+**Violation pattern:** Plugin opens an RPC client link back to its own Thunder instance to call another plugin.
+
+```cpp
+// WRONG: in-process plugin connects to Thunder's own socket to reach SystemMode
+Core::ProxyType<RPC::CommunicatorClient> client =
+    Core::ProxyType<RPC::CommunicatorClient>::Create(
+        Core::NodeId(_T("/tmp/communicator")), Core::ProxyType<Core::IIPCServer>(engine));
+client->Open(RPC::CommunicationTimeOut);
+Exchange::ISystemMode* systemMode = client->Acquire<Exchange::ISystemMode>(3000, _T("SystemMode"), ~0);
+
+// Correct (transient use): ask Thunder directly through the plugin's IShell*
+Exchange::ISystemMode* systemMode = _service->QueryInterfaceByCallsign<Exchange::ISystemMode>(_systemModeCallsign);
+if (systemMode != nullptr) {
+    systemMode->ClientActivated(/* ... */);
+    systemMode->Release();
+}
+```
+
+**Citation format:** `[PluginName.cpp:LINE] RPC client link back to Thunder to reach <Callsign> — use QueryInterfaceByCallsign or PluginSmartInterfaceType`
+
+---
+
+### rule_87
+
+**Use Subsystems Instead of a Provider Plugin for Availability** | `suggestion` | Category: Inter-Plugin Design
+
+**What to check:** When a plugin only needs to know that a platform milestone is available — internet up, time synced, graphics or platform ready, Bluetooth up, device identifier or public IP known — it should use Thunder **subsystems** (`PluginHost::ISubSystem`), not a specific provider plugin's interface, callsign or events. Flag a plugin that reaches a provider (`QueryInterfaceByCallsign`, `PluginSmartInterfaceType`, a `JSONRPC::LinkType`, a `Register()`/`Subscribe()` on its events, or a check that the provider is `ACTIVATED`) and uses nothing from it except availability — e.g. `isConnectedToInternet` + `onInternetStatusChange` on `org.rdk.Network` (RDK MaintenanceManager `checkNetwork()`, TextToSpeech `NetworkStatusObserver`).
+
+Why: the plugin is tied to one provider's callsign, interface and event names (the move from `org.rdk.Network` to `org.rdk.NetworkManager` breaks it); it needs retry loops or activation checks if it starts first; it must cope with the provider being deactivated; and each dependent plugin adds subscription traffic.
+
+**Use instead:**
+- Wait before activation: a precondition in `Metadata<>` (`{ subsystem::INTERNET }`) or in the config (`precondition = ["Internet"]`). Thunder holds the plugin in the Precondition state and activates it once the subsystem is active. References: ThunderNanoServices `BackOffice/BackOffice.cpp`, `Cobalt/Cobalt.cpp`, `DIALServer/DIALServer.cpp`, `TimeSync/TimeSync.conf.in`.
+- Stop when it goes away: `subsystem::NOT_<X>` under Terminations (ThunderNanoServices `BluetoothAudio`).
+- Check at runtime: `service->SubSystems()` → `IsActive(ISubSystem::INTERNET)` / `Get<ISubSystem::IInternet>()` (public IP) / `Get<ISubSystem::IIdentifier>()` → `Release()`.
+- React to changes: `ISubSystem::INotification::Updated()`, only when really needed.
+
+**Provider caveat:** on RDK, NetworkManager controls `INTERNET` and sets it once, when the internet first becomes fully connected; it never sets `NOT_INTERNET`, and nothing sets `NETWORK`. Recommend `INTERNET`, not `NETWORK`; if the plugin must also detect internet loss, the subsystem covers only the initial wait and the loss still needs the provider's event.
+
+**Provider side:** a plugin that calls `ISubSystem::Set(X)` must list X under Controls in its own `Metadata<>` — also reported as a suggestion.
+
+**Not flagged:** plugins that use the provider's real features (interface details, IP settings, primary interface, Wi-Fi control — e.g. XCast, AppGatewayCommon / FbSettings `NetworkDelegate`, Miracast); the provider plugin itself; standalone programs; plugins already using preconditions or `IsActive()`. Overlaps: a `LinkType` back to Thunder is also rule_86, a hardcoded callsign rule_79, a sleep-based wait rule_82.
+
+```cpp
+// WRONG: JSON-RPC link to the network plugin only to learn "is the internet up?"
+auto link = make_shared<JSONRPC::LinkType<Core::JSON::IElement>>("org.rdk.Network.1", "", false, query);
+link->Invoke<JsonObject, JsonObject>(5000, "isConnectedToInternet", params, result);
+link->Subscribe<JsonObject>(3000, "onInternetStatusChange", &Plugin::OnInternet, this);
+
+// Correct (wait before activation): Metadata<> precondition — no code needed
+static Metadata<Plugin> metadata(1, 0, 0,
+    { subsystem::INTERNET },   // Preconditions
+    {},                        // Terminations
+    {});                       // Controls
+
+// Correct (check at runtime):
+PluginHost::ISubSystem* subSystems = _service->SubSystems();
+if (subSystems != nullptr) {
+    bool online = subSystems->IsActive(PluginHost::ISubSystem::INTERNET);
+    subSystems->Release();
+}
+```
+
+**Citation format:** `[PluginName.cpp:LINE] Provider plugin used only for availability — use the <X> subsystem (precondition / IsActive)`
+
+---
+
+### rule_88
+
+**No Acquired-but-Unused COM Interfaces** | `warning` | Category: COM Safety
+
+**What to check:** Every COM interface the plugin acquires and keeps must actually be used. Flag:
+- **Acquired but never used:** obtained with `QueryInterface<T>()`, `QueryInterfaceByCallsign<T>()`, `service->Root<T>()` or `Acquire<T>()`, stored, and then never used — no call, no `Register()`, never passed on or returned — before its `Release()` (usually in `Deinitialize()`).
+- **Query for an interface the target cannot provide:** `QueryInterface<T>()` on an object whose class is in the reviewed code (e.g. the `Root<>()` implementation) when its interface map has no entry for T. It always returns nullptr, so the member and its `Release()` are dead code — and out-of-process it is a wasted COM-RPC round trip.
+
+Why: it is either dead code (with misleading comments and logs) or a hidden keep-alive — an extra reference that holds an object alive as a workaround for it being "unexpectedly destroyed", which hides a real AddRef/Release imbalance elsewhere.
+
+**Fix:** remove the acquisition, the member and its `Release()`. If it was a keep-alive, find and fix the reference-count imbalance (an extra `Release()` or a missing `AddRef()` — see rule_09 / rule_10). Out-of-process crashes are already handled through `RPC::IRemoteConnection::INotification::Deactivated()`.
+
+**Not flagged:** interfaces that are used (calls, `Register()`/`Unregister()`, passed on, aggregated, returned); a deliberate lifetime holder with a comment explaining what it keeps alive and why; `PluginSmartInterfaceType` members; the plugin's own `IShell*`; `QueryInterface<T>()` on objects whose source is not in the reviewed code, unless the result is still never used. A missing `Release()` belongs to rule_09 / rule_10, not here.
+
+```cpp
+// WRONG: RDK networkmanager plugin/NetworkManager.cpp
+// Initialize():
+_networkManagerImpl = _networkManager->QueryInterface<PluginHost::IPlugin>();  // implementation has no IPlugin → nullptr
+// Deinitialize():
+if (_networkManagerImpl) { _networkManagerImpl->Release(); _networkManagerImpl = nullptr; }
+// ... and _networkManagerImpl is used nowhere else
+// NetworkManagerImplementation.h:  BEGIN_INTERFACE_MAP(...) INTERFACE_ENTRY(Exchange::INetworkManager) END_INTERFACE_MAP
+
+// Correct: remove the member, the QueryInterface and the Release().
+// If the implementation was being destroyed too early, fix the AddRef/Release imbalance that causes it.
+```
+
+**Citation format:** `[PluginName.cpp:LINE] COM interface acquired and released but never used — remove it (or fix the refcount imbalance it hides)`
+
+---
+
+### rule_89
+
+**Mutex Unlocked Only by the Locking Thread** | `violation` | Category: Concurrency
+
+**What to check:** Every mutex — `std::mutex`, `std::recursive_mutex`, `std::timed_mutex`, `std::shared_mutex`, `pthread_mutex_t`, `Core::CriticalSection`, and wrappers such as `std::unique_lock` — must be unlocked by the same thread that locked it. Flag:
+- an unlock placed in code that can run on another thread: a lambda or completion handler handed to another component, a timer, a WorkerPool job, a notification handler, a detached thread, or a `unique_lock` moved to another thread;
+- a lock kept after the locking function returns, for someone else to release later;
+- an unlock that runs on the locking thread only under the current parameters (e.g. timeout 0), while the same handler is written or documented to also run on a timer or another client's thread — correctness by luck.
+
+Also call out comments such as *"CriticalSection does not allow unlock from a different thread, so use std::mutex"*: both forbid it. A non-owner unlocking a `std::mutex` is undefined behaviour; `Core::CriticalSection` (a recursive pthread mutex) tracks its owner and refuses. Switching to `std::mutex` only silences the error. ThreadSanitizer reports it as *"unlock of an unlocked mutex (or by a wrong thread)"*.
+
+**Use instead:**
+- An ownerless primitive when "take here, release there" is really needed: `Core::BinairySemaphore` (Thunder `core/Sync.h`; `Core::BinarySemaphore` in newer Thunder, the old name kept as an alias) — reference: ThunderNanoServices `Snapshot/Snapshot.cpp` (`semLock.Lock(0)` in `FileBodyExtended::Instance()`, `_semLock.Unlock()` in `~FileBodyExtended()`); or `std::binary_semaphore` (C++20).
+- A "change in progress" flag guarded by a mutex that each thread locks and unlocks itself, plus a condition variable or `Core::Event`.
+- Restructuring so the work finishes before the locking function returns, with scoped locking (`std::lock_guard`, `Core::SafeSyncType`).
+- A class member rather than a function-local `static` mutex.
+
+**Not flagged:** scoped locking on one thread; semaphores, events and condition variables (designed to be signalled from another thread); a lock taken and released inside the same callback. Overlaps: a lock held during framework callbacks is rule_48, an over-long lock scope rule_60.
+
+```cpp
+// WRONG: RDK PowerManager SetPowerState() — std::mutex released by the completion handler
+// "Thunder CriticalSection lock does not allow unlock operation from a thread different than locking thread,
+//  so for now use `std::mutex`"   ← incorrect: std::mutex does not allow it either
+static std::mutex selfLock {};
+selfLock.lock();                                         // caller thread
+_modeChangeController->Schedule(timeOut * 1000, [=](bool) {
+    ...
+    if (isSync) { selfLock.unlock(); }                   // caller, ACK TIMER, or last-acking client thread
+});
+
+// Correct: an ownerless semaphore may be released from any thread
+Core::BinairySemaphore _stateChangeLock { false };       // member, starts unlocked
+_stateChangeLock.Lock();
+_modeChangeController->Schedule(timeOut * 1000, [=](bool) {
+    ...
+    if (isSync) { _stateChangeLock.Unlock(); }           // legal on any thread
+});
+```
+
+**Citation format:** `[PluginName.cpp:LINE] Mutex locked at LINE is unlocked on another thread — use Core::BinairySemaphore or restructure`
+
+---
+
+### rule_90
+
+**Single Root() Per Plugin With Complete OOP Handling** | `warning` | Category: Inter-Plugin Design
+
+**What to check:** A plugin that creates its implementation with `service->Root<T>()` claims it can run in-process or out-of-process just by changing the config's `root` section. `Root()` creates the object in Thunder's process when there is no `root` section or `mode` is `Off` (connection id 0), and starts a **separate host process per call** when `mode` is `Local`, `Container` or `Distributed` (Thunder `Source/common/Shell.cpp`). The code must be correct for both modes — so this rule is evaluated **even when the plugin is in-process today**. Flag:
+- more than one `Root<>()` call that can run in the same activation;
+- several `Root<>()` calls writing into the same connection-id variable (the later one overwrites the id: the first process is never terminated and its crash is not recognised);
+- `Root<>()` used without real remote-connection handling — a `Deactivated(RPC::IRemoteConnection*)` method that is never called because the class does not implement `RPC::IRemoteConnection::INotification` or never `service->Register()`s it;
+- a `Deinitialize()` that terminates only one of several connections.
+
+Typical RDK cases: `entservices-appgateway` AppGateway (`Root<IAppGatewayResolver>` and `Root<IAppGatewayResponder>` sharing `mConnectionId`, `Deactivated()` never registered, `root` section only for L2 tests); `entservices-deviceinfo` DeviceInfo (three `Root<>()` calls sharing `_connectionId`).
+
+**Use instead:**
+- **One** `Root<>()` for **one** implementation that implements all needed interfaces, then `QueryInterface<>()` for the rest. Reference: ThunderNanoServices `Cobalt/Cobalt.cpp` (`Root<Exchange::IBrowser>`, then `QueryInterface<PluginHost::IStateControl>()` and `QueryInterface<Exchange::IApplication>()`).
+- Implement `RPC::IRemoteConnection::INotification`, `Register()` it in `Initialize()` and `Unregister()` it in `Deinitialize()`, check `connection->Id()` against the one stored id (rule_33), and deactivate the plugin on a match.
+- In `Deinitialize()`: release the implementation, then `RemoteConnection(id)->Terminate()` and `Release()` (rule_32).
+- If parts really must run in separate processes, make them separate plugins.
+
+**Not flagged:** a single `Root<>()` with complete handling; plugins without `Root<>()`; `Root<>()` calls on mutually exclusive code paths (verify from the control flow). Overlaps: rule_20 (nullptr check), rule_21 (Release), rule_32 (Terminate) and rule_33 (connection id check) — those skip in-process plugins, this rule does not.
+
+```cpp
+// WRONG: RDK AppGateway Initialize() — two Root() calls into one connection id
+mAppGateway = service->Root<Exchange::IAppGatewayResolver>(mConnectionId, 2000, _T("AppGatewayImplementation"));
+mResponder  = service->Root<Exchange::IAppGatewayResponder>(mConnectionId, 2000, _T("AppGatewayResponderImplementation"));
+// out-of-process: two host processes, mConnectionId now only knows the second one;
+// Deactivated() is declared but the plugin never registers an IRemoteConnection::INotification
+
+// Correct: one Root(), the other interface from the same object, real connection handling
+mAppGateway = service->Root<Exchange::IAppGatewayResolver>(mConnectionId, 2000, _T("AppGatewayImplementation"));
+if (mAppGateway != nullptr) {
+    mResponder = mAppGateway->QueryInterface<Exchange::IAppGatewayResponder>();  // implementation lists both interfaces
+}
+service->Register(&_connectionNotification);   // class implements RPC::IRemoteConnection::INotification
+```
+
+**Citation format:** `[PluginName.cpp:LINE] Multiple Root() calls / incomplete OOP handling — use one Root() + QueryInterface and register IRemoteConnection::INotification`
+
+---
+
+### rule_91
+
+**No Activating Other Plugins From Plugin Code** | `violation` | Category: Inter-Plugin Design
+
+**What to check:** A plugin must not start (activate) other plugins itself. Flag every path that does, in any form:
+- COM-RPC: `service->QueryInterfaceByCallsign<PluginHost::IShell>(callsign)` then `->Activate(...)`, or `Activate()` on any other plugin's `IShell*`;
+- COM-RPC through the Controller: `Exchange::IController::ILifeTime` `Activate(callsign)`;
+- JSON-RPC: the Controller's `activate` method (a `JSONRPC::LinkType` on `Controller.1` with `Invoke(..., "activate", ...)`, a `"Controller.1.activate"` string, an HTTP/WebSocket call to the Controller);
+- helpers that wrap these, followed into their definition — e.g. RDK `Utils::activatePlugin(shell, callsign)` (`helpers/UtilsController.h`), a plugin-local `activate()`, retry loops.
+
+Typical RDK cases: rdkservices DisplaySettings `onTimer()` → `activate(m_service, HDMICECSINK_CALLSIGN)`; XCast, Telemetry, DeviceIdentification, FirmwareUpdate and Packager → `Utils::activatePlugin()` (which waits on a `Core::Event` with no timeout); RDKShell `restoreWrapper()` → Controller JSON-RPC `activate`.
+
+Why: which plugins run, and in what order, belongs to Thunder and the platform configuration (autostart, startuporder, preconditions, the app/resident manager). Starting plugins from code hides dependencies, bypasses that configuration (it can start a plugin the platform left off on purpose), races with Thunder's own activation, can create activation chains or cycles, and — since `Activate()` is synchronous — can block the caller or the whole startup, especially from `Initialize()`. Also mention when it applies: activation from `Initialize()`, waiting without a timeout, a JSON-RPC loopback (rule_86), a hardcoded callsign (rule_79), a `sleep()` wait (rule_82).
+
+**Use instead:**
+- Declare the dependency in configuration (autostart / startuporder of the dependency) and make the dependent plugin wait for it.
+- Wait, don't start: a subsystem precondition (rule_87); `PluginHost::IPlugin::INotification` registered with `service->Register()` and handled in `Activated()` / `Deactivated()`; or `RPC::PluginSmartInterfaceType<T>`, which tracks the target becoming available without activating it (rule_73).
+- If the dependency must run only on demand, let the lifecycle owner (app/resident manager or a lifecycle-manager plugin) start it.
+
+**Lifecycle-manager plugins:** a plugin whose primary purpose is starting/stopping other plugins on an explicit request — ThunderNanoServices SwitchBoard, Commander, DIALServer (app start on a DIAL request), an RDK app launcher — is still reported, downgraded to `warning`; it stays a `violation` if it activates from `Initialize()` or waits without a timeout.
+
+**Not flagged:** reading another plugin's state or properties (e.g. Svalbard reading VaultProvisioning's `PersistentPath()`); the plugin (de)activating itself; the Controller itself; standalone programs; a JSON-RPC method the plugin registers under the name `activate` (e.g. DHCPServer).
+
+```cpp
+// WRONG: feature plugin starts its dependency itself (rdkservices DisplaySettings / Utils::activatePlugin style)
+PluginHost::IShell* other = _service->QueryInterfaceByCallsign<PluginHost::IShell>(_T("org.rdk.HdmiCecSink"));
+if (other != nullptr) {
+    other->Activate(PluginHost::IShell::reason::REQUESTED);   // synchronous; bypasses autostart/startuporder
+    other->Release();
+}
+// WRONG (JSON-RPC form): controller->Invoke<JsonObject, JsonObject>(timeout, "activate", {"callsign": ...}, result);
+
+// Correct: the dependency is started by configuration (autostart / startuporder);
+// this plugin only waits for it — e.g. IPlugin::INotification:
+void Activated(const string& callsign, PluginHost::IShell* plugin) override {
+    if (callsign == _cecSinkCallsign) { /* dependency is up: connect to it now */ }
+}
+// Initialize(): _service->Register(&_pluginNotification);   Deinitialize(): _service->Unregister(&_pluginNotification);
+```
+
+**Citation format:** `[PluginName.cpp:LINE] Plugin activates <Callsign> via <IShell::Activate | Controller activate> — use configuration + wait for activation`
 
 ---

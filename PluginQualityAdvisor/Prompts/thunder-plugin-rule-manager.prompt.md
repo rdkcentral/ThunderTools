@@ -7,10 +7,11 @@ description: "Add, update, or remove Thunder plugin validation rules and keep re
 
 This prompt manages rules in `PluginQualityAdvisor/rules/thunder-plugin-rules.yaml` and keeps all related files in sync atomically:
 
-1. `PluginQualityAdvisor/rules/thunder-plugin-rules.yaml` - rule data
-2. `PluginQualityAdvisor/Prompts/thunder-plugin-review.prompt.md` - checkpoint descriptions
-3. `PluginQualityAdvisor/README.md` - documentation
+1. `PluginQualityAdvisor/rules/thunder-plugin-rules.yaml` - rule data (source of truth)
+2. `PluginQualityAdvisor/Prompts/thunder-plugin-review.prompt.md` - rule counts, and the completeness sweep list when relevant
+3. `PluginQualityAdvisor/README.md` - rule counts in the documentation
 4. `.github/openspec/changes/thunder-plugin-qa/specs/plugin/spec.md` - spec requirements
+5. `.github/openspec/changes/thunder-plugin-qa/specs/plugin/Thunder-plugin-rules.md` - human-readable rule reference (Rule Index table + per-rule section)
 
 ---
 
@@ -82,7 +83,7 @@ Options:
 - Phase 5 - Implementation (currently: rule_29 to rule_31)
 - Phase 5C - Out-of-Process (currently: rule_32 to rule_33)
 - Phase 6 - Configuration (currently: rule_34 to rule_36)
-- Phase 7 - CMake (currently: rule_37, rule_85)
+- Phase 7 - CMake (currently: rule_37, rule_85, rule_92)
 - Phase 8 - COM Interface Rules (currently: rule_38)
 
 ---
@@ -179,28 +180,34 @@ Ask only:
 - Add/update the rule in the correct `phase_N_checkpoints` section
 - Rule must use object form for `bounded_query`: `{ question: "...", expected_answer: "Yes" }`
 - `verification_logic` must be a YAML list of numbered step strings (`- "1. ..."`)
-- Increment `total_rules` in the `metadata` block
+- On ADD: increment `total_rules` and `total_phase_checkpoints` in the `metadata` block, and update the `organization` line for the phase
 
 **For general rules:**
 - Add/update the rule in the `general_rules` section
 - Include: rule_id, name, severity, `category: "<sub-phase>" (conventions|lifecycle_integrity|concurrency|com_safety|resource_management|jsonrpc_compliance|inter_plugin_design|code_quality_security)`, review_question, review_method, evidence_requirement
 - **Do NOT add** extraction, bounded_query, or verification_logic fields to general rules
-- Increment `total_general_rules` in the `metadata` block
+- On ADD: increment `total_rules` and `total_general_rules` in the `metadata` block, and update the `organization` line for the category
 
 ### Update `thunder-plugin-review.prompt.md`:
 
-- Add/update the checkpoint description in the appropriate Phase section
-- Include: rule_id, severity indicator, name, SKIP condition (if conditional), query text, citation format
-- Update the phase count total if a new rule was added
+Rule definitions are **never** embedded in this prompt (it loads them from the YAML at runtime). Only:
+- On ADD/REMOVE: update every rule count in the prompt — the "Phase checkpoint rules (N)" / "Holistic rules (N)" lines in Core Principle, the "contains all N rules" / "up to rule_NN" / "If N < <total>" lines in Step 1, the `Total Rules: N` report header, "Passed + Failed + Skipped + Exempted must equal N", and the Important Notes total
+- If the rule is something the review could easily miss in a large plugin (a specific API, macro, or call), add or update its one-line entry in the **Completeness sweep** list in Step 3; remove the entry on REMOVE
 
 ### Update `README.md`:
 
-- Add/update the rule entry under the appropriate phase in the Plugin Validation section
-- Update checkpoint counts in the Validation Phases table
+- On ADD/REMOVE: update the plugin rule counts (Commands table "N-rule catalog" text and the `--catalog` usage comment "all N plugin rules")
+- On ADD/REMOVE: also update the hard-coded counts in `Prompts/thunder-plugin-rule-catalog.prompt.md` (its description, "all N rules" lines, and the Rule Groups Reference tables)
 
 ### Update `specs/plugin/spec.md`:
 
-- Add/update the corresponding scenario in the spec under the relevant phase
+- Add/update the corresponding scenario in the spec under the relevant phase (phase checkpoints) or the holistic rules list (general rules)
+- On ADD/REMOVE: update the rule counts and the phase breakdown line
+
+### Update `specs/plugin/Thunder-plugin-rules.md`:
+
+- Add/update the rule's row in the **Rule Index** table (rule link, name, severity, phase or category)
+- Add/update the rule's `### rule_XX` section under the matching phase/category heading, using the same layout as its neighbours
 
 ---
 
@@ -208,18 +215,20 @@ Ask only:
 
 ### From `thunder-plugin-rules.yaml`:
 - Remove the entire rule block from the appropriate section
-- Decrement `total_rules` or `total_general_rules` in metadata
+- Decrement `total_rules`, plus `total_phase_checkpoints` or `total_general_rules`, in metadata, and update the `organization` line
 
 ### From `thunder-plugin-review.prompt.md`:
-- Remove the checkpoint description from the appropriate Phase section
-- Update the phase count total
+- Update every rule count (see Step 3)
+- Remove the rule's Completeness sweep entry, if it has one
 
 ### From `README.md`:
-- Remove the rule entry from the Plugin Validation section
-- Update checkpoint counts
+- Update the plugin rule counts (see Step 3)
 
 ### From `specs/plugin/spec.md`:
-- Remove the corresponding scenario
+- Remove the corresponding scenario and update the counts
+
+### From `specs/plugin/Thunder-plugin-rules.md`:
+- Remove the rule's Rule Index row and its `### rule_XX` section
 
 ---
 
@@ -237,10 +246,11 @@ After completing all changes, display:
 ### Files Updated
 | File | Change |
 |------|--------|
-| thunder-plugin-rules.yaml | [Added/Updated/Removed] rule; total phase checkpoints: N, holistic: N |
-| thunder-plugin-review.prompt.md | [Added/Updated/Removed] Phase N checkpoint description |
-| README.md | [Added/Updated/Removed] rule entry; Phase N total: N checkpoints |
+| thunder-plugin-rules.yaml | [Added/Updated/Removed] rule; total: N (phase checkpoints: N, holistic: N) |
+| thunder-plugin-review.prompt.md | Rule counts [updated/unchanged]; completeness sweep [entry added/updated/removed/unchanged] |
+| README.md | Rule counts [updated/unchanged] |
 | specs/plugin/spec.md | [Added/Updated/Removed] scenario |
+| specs/plugin/Thunder-plugin-rules.md | [Added/Updated/Removed] Rule Index row and rule section |
 ```
 
 ---

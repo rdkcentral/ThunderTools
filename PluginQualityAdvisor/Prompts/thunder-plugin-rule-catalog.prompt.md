@@ -1,6 +1,6 @@
 ---
 title: "Thunder Plugin Rule Catalog"
-description: "Read-only, browsable HTML catalog of all 85 plugin rules, or just the ones currently exempted. Does not manage exemptions itself."
+description: "Read-only, browsable HTML catalog of all 92 plugin rules, or just the ones currently exempted. Does not manage exemptions itself."
 ---
 
 ## Purpose
@@ -15,7 +15,7 @@ python PluginQualityAdvisor/exempt_manager.py
 
 That script (no AI, no VS Code required) is the primary way to manage exemptions — see its own
 `--help` output or `README.md` for usage. This prompt exists purely so a developer can quickly see,
-in a browsable page, what all 85 rules are and which ones are currently exempted, without needing to
+in a browsable page, what all 92 rules are and which ones are currently exempted, without needing to
 read raw YAML.
 
 ---
@@ -24,7 +24,7 @@ read raw YAML.
 
 | Flag | Effect |
 |---|---|
-| `--catalog` | Generate and open the full HTML rule catalog (all 85 rules) and stop |
+| `--catalog` | Generate and open the full HTML rule catalog (all 92 rules) and stop |
 | `--exempted-catalog` | Generate and open the HTML catalog filtered to exempted rules only and stop |
 
 Running with no flags: ask (`vscode_askQuestions`) which of the two to generate.
@@ -35,7 +35,7 @@ Running with no flags: ask (`vscode_askQuestions`) which of the two to generate.
 
 Loaded from `PluginQualityAdvisor/rules/thunder-plugin-rules.yaml` metadata at runtime. Current counts:
 
-**Phase checkpoints (9 groups, 39 rules):**
+**Phase checkpoints (9 groups, 40 rules):**
 | Group | Rules |
 |---|---|
 | `phase_1` - Module Structure | rule_01–rule_03 (3) |
@@ -45,19 +45,19 @@ Loaded from `PluginQualityAdvisor/rules/thunder-plugin-rules.yaml` metadata at r
 | `phase_5` - Implementation | rule_29–rule_31 (3) |
 | `phase_5C` - Out-of-Process | rule_32–rule_33 (2) |
 | `phase_6` - Configuration | rule_34–rule_36 (3) |
-| `phase_7` - CMake | rule_37, rule_85 (2) |
+| `phase_7` - CMake | rule_37, rule_85, rule_92 (3) |
 | `phase_8` - COM Interface | rule_38 (1) |
 
-**Holistic categories (8 groups, 46 rules):**
+**Holistic categories (8 groups, 52 rules):**
 | Group | Rules |
 |---|---|
 | `conventions` - Conventions & Encapsulation | 5 rules |
 | `lifecycle_integrity` - Lifecycle & State Integrity | 4 rules |
-| `concurrency` - Concurrency & Threading | 13 rules |
-| `com_safety` - COM Reference & Memory Safety | 5 rules |
+| `concurrency` - Concurrency & Threading | 14 rules |
+| `com_safety` - COM Reference & Memory Safety | 6 rules |
 | `resource_management` - Resource Management | 1 rule |
 | `jsonrpc_compliance` - JSON-RPC Compliance | 6 rules |
-| `inter_plugin_design` - Inter-Plugin & OOP Design | 5 rules |
+| `inter_plugin_design` - Inter-Plugin & OOP Design | 9 rules |
 | `code_quality_security` - Code Quality & Security | 7 rules |
 
 Always re-read the YAML at the start of every invocation — counts may have changed since this prompt
@@ -67,7 +67,7 @@ was written.
 
 ## Browse Full Rule Catalog
 
-Generates a self-contained HTML reference page listing **all 85 rules** (not just exempted ones).
+Generates a self-contained HTML reference page listing **all 92 rules** (not just exempted ones).
 
 **File path:** `PluginQualityAdvisor/Reports/catalog/plugin-rules_{YYYY-MM-DD}.html`
 - Create `PluginQualityAdvisor/Reports/catalog/` if it does not exist.
@@ -101,7 +101,7 @@ in the VS Code editor.
 
 Same template as **Browse Full Rule Catalog** above — identical HTML shell, identical table shape,
 identical anchor/TOC/back-link pattern — but the content is **filtered to only the rules currently
-exempted**, instead of all 85.
+exempted**, instead of all 92.
 
 **File path:** `PluginQualityAdvisor/Reports/catalog/plugin-exempted_{YYYY-MM-DD}.html`
 - Same folder-creation and no-overwrite rules as the full catalog.

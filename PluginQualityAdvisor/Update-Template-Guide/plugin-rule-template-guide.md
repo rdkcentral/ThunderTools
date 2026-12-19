@@ -2,12 +2,13 @@
 
 Use this guide to fill in a rule template and pass it to `/thunder-plugin-rule-manager`.
 A filled template lets you skip the interactive questionnaire entirely - the manager parses your document,
-validates it, and updates all four files in one shot:
+validates it, and updates all five files in one shot:
 
 - `PluginQualityAdvisor/rules/thunder-plugin-rules.yaml`
 - `PluginQualityAdvisor/Prompts/thunder-plugin-review.prompt.md`
 - `PluginQualityAdvisor/README.md`
 - `.github/openspec/changes/thunder-plugin-qa/specs/plugin/spec.md`
+- `.github/openspec/changes/thunder-plugin-qa/specs/plugin/Thunder-plugin-rules.md`
 
 ---
 
@@ -15,8 +16,23 @@ validates it, and updates all four files in one shot:
 
 Use this table to pick the right template. Both follow the same semantic-review methodology.
 
-| Question | Template A | Template B |
+| Question | Template A (Phase Checkpoint) | Template B (Holistic) |
 |---|---|---|
+| Can the rule be asked as ONE yes/no question? | Yes | No |
+| Does it target ONE specific code block (e.g. `Initialize()` body, `Module.h`)? | Yes | No - spans several functions or files |
+| Does deciding it need threading, lifetime, or security reasoning across code paths? | No | Yes |
+| Is the result reproducible across runs from that one block? | Yes | Needs judgement |
+| Example | "Is `AddRef()` called right after `_service = service;`?" | "Is all shared state protected on every thread that touches it?" |
+
+If any answer lands in the Template B column, use Template B.
+
+---
+
+## Template A - Phase Checkpoint
+
+Phase checkpoint rules ask one bounded yes/no question about one specific block of code.
+
+### Blank template
 
 ```markdown
 ## Plugin Rule - Phase Checkpoint
@@ -59,7 +75,7 @@ Skip when:
 
 ## Template B - Holistic Rule
 
-Holistic rules check broader plugin behavior such as thread safety, resource handling, and cleanup flow by looking at related code together. They are organized under 8 sub-phases (rule_39 to rule_84).
+Holistic rules check broader plugin behavior such as thread safety, resource handling, and cleanup flow by looking at related code together. They are organized under 8 sub-phases (rule_39 to rule_84, plus rule_86 to rule_91).
 
 ### Blank template
 
@@ -108,8 +124,10 @@ Sequential identifier in the format `rule_XX` (e.g. `rule_17`, `rule_41`).
 - **Update/Remove** - mandatory; this is how the manager finds the rule
 
 Current rule ranges:
-- rule_01 to rule_38: Phase checkpoints
-- rule_39 to rule_84: Holistic rules
+- rule_01 to rule_38, plus rule_85 and rule_92: Phase checkpoints (40)
+- rule_39 to rule_84, plus rule_86 to rule_91: Holistic rules (52)
+- rule_93: retired in v3.11.0 (merged into rule_70); do not reuse, so older reports stay unambiguous
+- Next free ID: rule_94
 
 ---
 
@@ -125,7 +143,7 @@ Phase 4 - Lifecycle              (currently: rule_17 to rule_28)
 Phase 5 - Implementation         (currently: rule_29 to rule_31)
 Phase 5C - Out-of-Process        (currently: rule_32 to rule_33)
 Phase 6 - Configuration          (currently: rule_34 to rule_36)
-Phase 7 - CMake                  (currently: rule_37)
+Phase 7 - CMake                  (currently: rule_37, rule_85, rule_92)
 Phase 8 - COM Interface Rules    (currently: rule_38)
 ```
 

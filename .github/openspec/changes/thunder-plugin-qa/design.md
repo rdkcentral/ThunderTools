@@ -14,7 +14,7 @@ User types /thunder-plugin-review Dictionary
 thunder-plugin-review.prompt.md
        │
        ▼
-rules/thunder-plugin-rules.yaml   ← 85 unified rules (rule_01 to rule_85)
+rules/thunder-plugin-rules.yaml   ← 92 unified rules (rule_01 to rule_92)
        │
        ▼
 Plugin files in ThunderNanoServices/Dictionary/
@@ -49,8 +49,9 @@ Atomically updates 4 files:
 **Registration:** `chat.promptFilesLocations` key in VS Code `settings.json`
   set to `ThunderTools/PluginQualityAdvisor/Prompts: true`
 **Invocation:** User types `/thunder-plugin-review`, `/thunder-interface-review`,
-  `/thunder-generate-plugin`, `/thunder-plugin-rule-manager`, or
-  `/thunder-interface-rule-manager` in Copilot Chat
+  `/thunder-generate-plugin`, `/thunder-plugin-rule-manager`,
+  `/thunder-interface-rule-manager`, `/thunder-plugin-rule-catalog`, or
+  `/thunder-interface-rule-catalog` in Copilot Chat
 
 **Prompt file frontmatter (optional, not required for the command to function):**
 
@@ -67,10 +68,10 @@ prompts) and some don't (`thunder-plugin-review.prompt.md`, `thunder-interface-r
 way. Where present, frontmatter gives the command a nicer name/description in the Copilot Chat command
 picker; it is not load-bearing for basic invocation.
 
-## Unified Review Methodology (ALL 85 rules)
+## Unified Review Methodology (ALL 92 rules)
 
-Every rule — whether it targets a specific block (the 39 phase checkpoints:
-`rule_01`–`rule_38` and `rule_85`) or a broader concern (`rule_39`–`rule_84`)
+Every rule — whether it targets a specific block (the 40 phase checkpoints:
+`rule_01`–`rule_38`, `rule_85` and `rule_92`) or a broader concern (`rule_39`–`rule_84` and `rule_86`–`rule_91`)
 — uses the same "understand first, then check" approach:
 
 1. **UNDERSTAND** — Read ALL plugin source files first. Build a complete mental model
@@ -109,15 +110,15 @@ defined in the YAML source.
 
 The YAML file contains two sections that produce identical report output:
 
-**Phase checkpoints** (39 rules, under `phase_X_checkpoints` keys):
+**Phase checkpoints** (40 rules, under `phase_X_checkpoints` keys):
 - Fields: `rule_id`, `name`, `severity`, `phase`, `extraction`, `bounded_query`, `verification_logic`, `conditional`, `skip_condition`, `citation`, `fix_template`
 
-**Holistic Rules (8 sub-phases)** (46 rules, under `general_rules` key):
+**Holistic Rules (8 sub-phases)** (52 rules, under `general_rules` key):
 - Fields: `rule_id`, `name`, `severity`, `category`, `review_question`, `review_method`, `evidence_requirement`
 
-Both types produce the same YAML output block in the report. The structural
-difference is an internal implementation detail — users see one unified list
-of findings grouped by file.
+Both types produce the same kind of finding in the report. The structural
+difference is an internal implementation detail — users see one unified Issue
+Summary table, sorted by severity, with a linked Detailed Findings section per issue.
 
 ## YAML Plugin Rule Structure
 
@@ -166,9 +167,9 @@ Each rule in `thunder-plugin-rules.yaml`:
 Each rule in `thunder-interface-rules.yaml`:
 
 ```yaml
-- id: "core_8_1"
+- id: "core_10_1"
   name: "@json Tag (CRITICAL)"
-  severity: "violation"
+  severity: "warning"
   description: |
     Without the @json tag, ZERO JSON-RPC code is generated for the interface.
     This is the most common critical omission. The tag must appear immediately
@@ -179,7 +180,7 @@ Each rule in `thunder-interface-rules.yaml`:
   verification_logic: |
     1. Tag must appear as: // @json 1.0.0
     2. Must be immediately above the struct declaration (no blank lines between)
-    3. If the interface should generate JSON-RPC code and the tag is missing → VIOLATION
+    3. If the interface should generate JSON-RPC code and the tag is missing → WARNING
     4. If the interface is intentionally not JSON-RPC (pure COM only) → acceptable to omit
   violation_pattern: "No @json comment found above interface struct — no RPC code will be generated"
   fix_template: |
@@ -201,10 +202,12 @@ Developers fixing bugs need to see what's broken, not a list of 15 passing
 checks before finding the 2 that fail. The report header shows pass/fail/skip totals
 for completeness without clutter.
 
-**Why YAML-style per-checkpoint output?**
-The structured format (rule_id, question, answer, extracted_code, citation,
-fix) makes it easy to scan. Each violation is self-contained: what was checked,
-what was found, exactly where, and exactly how to fix it.
+**Why an Issue Summary table plus Detailed Findings?**
+The summary table (Issue No., Status, Rule, File, Line, Issue), sorted violations
+first, makes the report easy to scan. Each row links to a self-contained detail
+section: what's wrong in plain English, the code found with its [File:line], and
+the fix. The reviewer still works through each rule's question internally; that
+structured reasoning is not printed in the report.
 
 **Citation format:** `[{ActualPluginName}.cpp:{LineNumber}]`
 Always uses the real plugin name from the user's command. Never uses placeholder
@@ -246,7 +249,7 @@ modifications are made to generated files.
 
 **Answer mapping:**
 - "Yes"/"No" from VS Code dialog → "y"/"n" for PSG prompts
-- Empty OutputDirectory → default to ThunderNanoServices
+- Empty OutputDirectory → current working directory (PSG's default)
 - Multiple interface paths → feed one per PSG prompt, then Enter on empty line
 - "Does your plugin rely on Thunder subsystems?" → "y" if ANY of Preconditions,
   Terminations, or Controls is non-empty; "n" otherwise
@@ -255,28 +258,53 @@ modifications are made to generated files.
 
 The `setup-prompts.py` script does the following:
 
-1. Detect VS Code settings.json location (platform-specific paths, also checks VS Code Insiders)
-2. Create a timestamped backup of existing settings.json
-3. Parse the JSON safely (handle missing file, handle existing `chat.promptFilesLocations`)
-4. Merge the new entry: `"ThunderTools/PluginQualityAdvisor/Prompts": true`
+1. Detect VS Code settings.json location (platform-specific paths, also checks VS Code Insiders;
+   `VSCODE_SETTINGS_PATH` overrides)
+2. Parse the JSON (missing or empty file → `{}`). If the file is not plain JSON — VS Code allows
+   comments and trailing commas — stop without writing and print the entry to add by hand,
+   because rewriting it would lose the comments or the existing settings
+3. Create a timestamped backup of existing settings.json
+4. Merge the new entry: the absolute `.../PluginQualityAdvisor/Prompts` path set to `true`, and set
+   any other `PluginQualityAdvisor/Prompts` path to `false` to avoid slash command collisions
 5. Write back to settings.json
-6. Print success message and next steps (Ctrl+Shift+P → Reload Window)
+6. Print success message, next steps (Ctrl+Shift+P → Reload Window), and all seven slash commands
 
 **Idempotent:** Running the script multiple times does not duplicate entries.
-**Non-destructive:** All other existing settings are preserved.
+**Non-destructive:** All other existing settings are preserved; an unparseable file is never touched.
 
 ## YAML File Versioning
 
-- `thunder-plugin-rules.yaml`: version 3.3.0
-  - 39 checkpoints, organisation: Phase1:3, Phase2:10, Phase3:3, Phase4:12, Phase5:3,
-    Phase5C:2, Phase6:3, Phase7:2, Phase8:1; plus 46 holistic rules
+- `thunder-plugin-rules.yaml`: version 3.11.0
+  - 40 checkpoints, organisation: Phase1:3, Phase2:10, Phase3:3, Phase4:12, Phase5:3,
+    Phase5C:2, Phase6:3, Phase7:3, Phase8:1; plus 52 holistic rules
+  - rule_86 (holistic, inter_plugin_design) added from the RDKV Thunder usage review:
+    no RPC client loopback to Thunder for inter-plugin access
+  - rule_87 (holistic, inter_plugin_design, suggestion) added from the same review: use Thunder
+    subsystems (preconditions / IsActive) instead of a provider plugin when only availability is needed
+  - rule_88 (holistic, com_safety, warning) added from the same review: no COM interface acquired,
+    stored and released without ever being used (e.g. NetworkManager's QueryInterface<IPlugin> keep-alive)
+  - rule_89 (holistic, concurrency, violation) added from the same review: a mutex must be unlocked by the
+    thread that locked it (e.g. PowerManager's std::mutex released in a completion handler); use Core::BinairySemaphore
+  - rule_90 (holistic, inter_plugin_design, warning) added from the same review: one Root() per plugin plus
+    QueryInterface, with complete IRemoteConnection handling, checked even for in-process configs (e.g. AppGateway)
+  - rule_91 (holistic, inter_plugin_design, violation): a plugin must not start other plugins over COM-RPC
+    (IShell::Activate, IController) or JSON-RPC (Controller activate); lifecycle-manager plugins downgraded to warning
+  - rule_92 (Phase 7 checkpoint, violation, conditional): every Thunder header the plugin includes must have its
+    library linked (websocket, cryptalgo, localtracer, ...; Plugins already re-exports Core/COM/Messaging);
+    generalises rule_85, which keeps the generated JSON-RPC / Definitions case
+  - rule_93 (holistic, code_quality_security, warning): logging only through Thunder TRACE (TRACE, TRACE_GLOBAL,
+    TRACE_DURATION, TRACE_L1-L5); SYSLOG, LOGINFO/LOGERR, plugin logger macros, syslog(), RDK_LOG, GLib logging
+    are flagged, one finding per mechanism; direct printf/cout stay under rule_70
+  - v3.11.0: rule_93 merged into rule_70 ("Logging Uses Thunder TRACE Only (No printf)"). One rule now covers all
+    non-TRACE logging, with direct console output (printf/fprintf(stderr)/cout/cerr) as one more mechanism, so the
+    two rules can no longer disagree on scope, exclusions (tests/tools/vendored), sprintf/snprintf or finding count.
+    rule_93 is retired and not reused; totals are now 92 rules / 52 holistic
   - New checkpoints added over v1.0.0: rule_08 (nullptr after Release), rule_09–10 (COM ownership + no-throw), rule_16
     rule_33 (connectionId guard),
     rule_35 (JSON::Container configuration), rule_36 (no hardcoded numeric tuning parameters)
 
 - `thunder-interface-rules.yaml`: version 3.2.2
   - 16 core rules + 3 advisory = 19 total
-  - advisory_m3_1 explicitly excludes std::vector (core_12_1 covers that)
   - No `category` field — removed in v3.2.2
 
 ## Exemption Architecture

@@ -8,7 +8,7 @@ After `/thunder-plugin-review` completes, the system MUST generate a self-contai
 
 #### Scenario: Plugin review completes all rules
 
-- GIVEN a plugin review completes all 85 rules
+- GIVEN a plugin review completes all 92 rules
 - WHEN the report is written
 - THEN it MUST contain the header totals, an Issue Summary table for non-exempt findings, Detailed Findings sections for those findings, and an Exempted Findings table when applicable
 - AND PASS and SKIP rules MUST NOT appear as individual issue details
@@ -28,7 +28,7 @@ After `/thunder-interface-review` completes, the system MUST generate a self-con
 
 ### Requirement: Report header contains complete totals
 
-The report header MUST include the actual date, plugin or interface name, repository metadata when available, the total rule count, and counts for Passed, Failed, Skipped, and Exempted findings. Totals MUST reconcile to 85 plugin rules or 19 interface rules.
+The report header MUST include the actual date, plugin or interface name, repository metadata when available, the total rule count, and counts for Passed, Failed, Skipped, and Exempted findings. Totals MUST reconcile to 92 plugin rules or 19 interface rules.
 
 #### Scenario: Exempted findings are counted separately
 
@@ -53,7 +53,7 @@ The report MUST contain an Issue Summary table with these columns: Issue No., St
 
 Each non-exempt finding MUST have one detailed section containing the rule ID and name, effective status, file and line citation, a plain-English explanation, actual code found, a corrected code example, and a contextual-judgment note when applicable. Findings MUST be ordered by VIOLATION, WARNING, then SUGGESTION.
 
-`thunder-plugin-review.prompt.md` enforces this ordering with an explicit rule in its Report Generation Rules section. `thunder-interface-review.prompt.md` has no equivalent explicit instruction and relies on default report generation to produce this order.
+Both `thunder-plugin-review.prompt.md` (Report Generation Rules section) and `thunder-interface-review.prompt.md` (Ordering and numbering rule under its Report Template) enforce this ordering explicitly, and assign issue numbers only after sorting.
 
 #### Scenario: Non-exempt failure has a detailed section
 

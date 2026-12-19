@@ -50,7 +50,7 @@ After reload, the `/thunder-*` slash commands appear in Copilot Chat.
 | `/thunder-generate-plugin` | Generate a new Thunder plugin skeleton |
 | `/thunder-plugin-rule-manager` | Add, update, or remove plugin rules |
 | `/thunder-interface-rule-manager` | Add, update, or remove interface rules |
-| `/thunder-plugin-rule-catalog` | Browse the full 85-rule catalog (or just exempted ones) as HTML — read-only |
+| `/thunder-plugin-rule-catalog` | Browse the full 92-rule catalog (or just exempted ones) as HTML — read-only |
 | `/thunder-interface-rule-catalog` | Browse the full 19-rule catalog (or just exempted ones) as HTML — read-only |
 
 ---
@@ -74,7 +74,7 @@ Validates a Thunder plugin against all rules defined in `thunder-plugin-rules.ya
 - **Full plugin mode** — reviews all files in the plugin folder
 - **Single file mode** — reviews only the specified file against applicable rules
 
-**Output:** Failures grouped by file with exact `[File:line]` citations, with a single header line giving `Total Rules | Passed | Failed | Skipped | Exempted` totals — there is no separate per-phase breakdown table. Any rule exempted for this plugin (see **Exemption Management** below) still runs and is still reported — just in a separate **Exempted Findings** section instead of the blocking Issue Summary. The report includes the Python command needed to record an exemption.
+**Output:** An Issue Summary table of failures sorted by severity (violations, then warnings, then suggestions), each with an exact `[File:line]` citation and a linked Detailed Findings section, plus a single header line giving `Total Rules | Passed | Failed | Skipped | Exempted` totals — there is no separate per-phase breakdown table. Any rule exempted for this plugin (see **Exemption Management** below) still runs and is still reported — just in a separate **Exempted Findings** section instead of the blocking Issue Summary. The report includes the Python command needed to record an exemption.
 
 ---
 
@@ -138,7 +138,7 @@ Add, update, or remove plugin validation rules.
 - **Interactive** — answers questions via VS Code dropdowns
 - **Document template** — paste a filled template from `Update-Template-Guide/plugin-rule-template-guide.md`
 
-Updates `thunder-plugin-rules.yaml` and `thunder-plugin-review.prompt.md` atomically.
+Updates `thunder-plugin-rules.yaml` and keeps the rule counts and references in `thunder-plugin-review.prompt.md`, this README, the plugin rule catalog prompt, and the OpenSpec plugin spec and rule reference (`.github/openspec/changes/thunder-plugin-qa/specs/plugin/`) in sync.
 
 ---
 
@@ -155,7 +155,7 @@ Add, update, or remove interface validation rules.
 - **Interactive** — answers questions via VS Code dropdowns
 - **Document template** — paste a filled template from `Update-Template-Guide/interface-rule-template-guide.md`
 
-Updates `thunder-interface-rules.yaml` and `thunder-interface-review.prompt.md` atomically.
+Updates `thunder-interface-rules.yaml` and keeps the Quick Reference table and rule counts in `thunder-interface-review.prompt.md`, plus the OpenSpec interface spec and rule reference (`.github/openspec/changes/thunder-plugin-qa/specs/interface/`), in sync.
 
 ---
 
@@ -167,7 +167,7 @@ use `exempt_manager.py` (below) for that.
 
 **Usage:**
 ```
-/thunder-plugin-rule-catalog --catalog              # all 85 plugin rules
+/thunder-plugin-rule-catalog --catalog              # all 92 plugin rules
 /thunder-plugin-rule-catalog --exempted-catalog      # only the currently exempted plugin rules
 /thunder-interface-rule-catalog --catalog            # all 19 interface rules
 /thunder-interface-rule-catalog --exempted-catalog   # only the currently exempted interface rules
@@ -205,7 +205,10 @@ python PluginQualityAdvisor/exempt_manager.py --rule-set plugin clear --all
 ```
 
 Supported operations are `list`, `add`, `update`, `remove`, and `clear`. The `add` command also accepts a
-`--phase` or `--category` selector where that group exists in the selected rule set instead of a rule ID. Run
+`--phase` or `--category` selector where that group exists in the selected rule set instead of a rule ID: for plugin
+rules, `--phase phase_6` covers every rule in the `phase_6_checkpoints` section and `--category concurrency` covers
+every holistic rule with that category; for interface rules, `--category core_rules` or `--category advisory_rules`
+covers that whole list. Run
 `python PluginQualityAdvisor/exempt_manager.py --help` for the complete command syntax. The CLI does not store
 reason fields or manage exemptions through review replies.
 

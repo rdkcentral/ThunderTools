@@ -2,11 +2,12 @@
 
 Use this guide to fill in a rule template and pass it to `/thunder-interface-rule-manager`.
 A filled template lets you skip the interactive questionnaire entirely - the manager parses your document,
-validates it, and updates all three files in one shot:
+validates it, and updates all four files in one shot:
 
 - `PluginQualityAdvisor/rules/thunder-interface-rules.yaml`
 - `PluginQualityAdvisor/Prompts/thunder-interface-review.prompt.md`
 - `.github/openspec/changes/thunder-plugin-qa/specs/interface/spec.md`
+- `.github/openspec/changes/thunder-plugin-qa/specs/interface/Thunder-interface-rules.md`
 
 ---
 
