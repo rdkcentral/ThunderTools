@@ -110,6 +110,4 @@ target_link_libraries(JsonRpcFunctionalTests
         FunctionalTestJsonSources
 )
 
-add_test(NAME JsonRpcFunctionalTests COMMAND JsonRpcFunctionalTests)
-
-set_tests_properties(JsonRpcFunctionalTests PROPERTIES TIMEOUT 3600)
+register_labelled_tests(JsonRpcFunctionalTests)
