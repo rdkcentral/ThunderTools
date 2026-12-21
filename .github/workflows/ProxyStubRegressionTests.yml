@@ -1,0 +1,103 @@
+name: ProxyStub & JSON-RPC Generator Regression Tests
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/master' }}
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ master, 'Development/CTestFiltering' ]
+    paths:
+      - "ProxyStubGenerator/**"
+      - "JsonGenerator/**"
+      - "tests/**"
+      - ".github/workflows/ProxyStubRegressionTests.yml"
+  pull_request:
+    branches: [ master, 'Development/CTestFiltering' ]
+    paths:
+      - "ProxyStubGenerator/**"
+      - "JsonGenerator/**"
+      - "tests/**"
+      - ".github/workflows/ProxyStubRegressionTests.yml"
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    name: Build type - ${{ matrix.architecture == '32' && 'x86' || 'x86_64' }}
+    strategy:
+      matrix:
+        architecture: [32, 64]
+
+    steps:
+      - name: Resolve Thunder dependency version
+        id: thunder
+        shell: bash
+        env:
+          BUILD_BRANCH: ${{ github.base_ref || github.ref_name }}
+          REF_TYPE: ${{ github.ref_type }}
+        run: |
+          thunder_version=refs/remotes/origin/master
+          if [[ "$REF_TYPE" == 'branch' && "$BUILD_BRANCH" == R* ]]; then
+            thunder_version="refs/remotes/origin/$BUILD_BRANCH"
+          fi
+          echo "version=$thunder_version" >> "$GITHUB_OUTPUT"
+          echo "Thunder dependency version: $thunder_version"
+
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Install system dependencies
+        uses: ./.github/actions/apt-dependencies
+        with:
+          architecture: ${{ matrix.architecture }}
+
+      - name: Set up Python environment
+        run: |
+          python3 -m venv venv
+          source venv/bin/activate
+          pip install --upgrade pip
+          pip install jsonref
+
+      - name: Build Functional Tests
+        env:
+          THUNDER_VERSION: ${{ steps.thunder.outputs.version }}
+        run: |
+          source venv/bin/activate
+          cmake \
+            -G Ninja \
+            -S . \
+            -B Build/ThunderTools \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_MESSAGE_LOG_LEVEL=VERBOSE \
+            -DCMAKE_VERBOSE_MAKEFILE=ON \
+            -DENABLE_TESTING=ON \
+            -DFUNCTIONAL_TESTS=ON \
+            -DENABLE_TEST_RUNTIME=ON \
+            -DTHUNDER_VERSION="$THUNDER_VERSION" \
+            -DPROXYSTUB_GENERATOR=$(pwd)/ProxyStubGenerator/StubGenerator.py \
+            -DJSON_GENERATOR=$(pwd)/JsonGenerator/JsonGenerator.py
+          git -C Build/ThunderTools/_deps/thunder-src log -1 --format='Thunder: %H'
+          cmake \
+            --build Build/ThunderTools \
+            --target JsonRpcFunctionalTests ComRpcFunctionalTests
+
+      - name: List regression tests
+        run: |
+          # Expected: 8 COM-RPC + 14 JSON-RPC = 22 tests labelled purpose:Regression
+          ctest --test-dir Build/ThunderTools/tests/FunctionalTests/comrpc -N -L 'purpose:Regression'
+          ctest --test-dir Build/ThunderTools/tests/FunctionalTests/jsonrpc -N -L 'purpose:Regression'
+
+      - name: Run ProxyStub Regression Tests
+        # Serial on purpose: all COM-RPC tests share /tmp/comrpc_test.socket
+        run: |
+          ctest --test-dir Build/ThunderTools/tests/FunctionalTests/comrpc \
+            -L 'purpose:Regression' --no-tests=error --output-on-failure
+
+      - name: Run JSON-RPC Regression Tests
+        run: |
+          ctest --test-dir Build/ThunderTools/tests/FunctionalTests/jsonrpc \
+            -L 'purpose:Regression' --no-tests=error --output-on-failure

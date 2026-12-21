@@ -46,6 +46,38 @@ set(CMAKE_MODULE_PATH "${CMAKE_BINARY_DIR}" CACHE BOOL "" FORCE)
 
 enable_testing()
 
+find_package(Python3 REQUIRED COMPONENTS Interpreter)
+include(GoogleTest)
+
+set(TEST_INVENTORY "${CMAKE_CURRENT_SOURCE_DIR}/test_inventory.csv")
+set(TEST_LABEL_GENERATOR "${CMAKE_CURRENT_SOURCE_DIR}/generate_ctest_labels.py")
+
+# Registers every GTest case of TARGET as its own CTest test and attaches the
+# feature:/scope:/purpose: LABELS generated from test_inventory.csv.
+# The CSV covers both executables; rows for tests that are not part of TARGET
+# are ignored when the labels are applied.
+function(register_labelled_tests TARGET)
+    set(_labels "${CMAKE_CURRENT_BINARY_DIR}/test-labels.cmake")
+
+    execute_process(
+        COMMAND ${Python3_EXECUTABLE} ${TEST_LABEL_GENERATOR} ${TEST_INVENTORY} ${_labels} ${TARGET}_TESTS
+        RESULT_VARIABLE _result
+        OUTPUT_VARIABLE _output
+        ERROR_VARIABLE _error
+    )
+    if(NOT _result EQUAL 0)
+        message(FATAL_ERROR "Failed to generate CTest labels:\n${_error}")
+    endif()
+    message(STATUS "${_output}")
+
+    # Re-run configure when the inventory changes.
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${TEST_INVENTORY}")
+
+    gtest_discover_tests(${TARGET} PROPERTIES TIMEOUT 300)
+
+    set_property(DIRECTORY APPEND PROPERTY TEST_INCLUDE_FILES "${_labels}")
+endfunction()
+
 add_subdirectory(external/googletest)
 add_subdirectory(external/thunder)
 

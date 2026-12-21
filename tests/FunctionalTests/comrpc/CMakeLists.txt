@@ -128,6 +128,4 @@ target_link_libraries(ComRpcFunctionalTests
         FunctionalTestProxySources
 )
 
-add_test(NAME ComRpcFunctionalTests COMMAND ComRpcFunctionalTests)
-
-set_tests_properties(ComRpcFunctionalTests PROPERTIES TIMEOUT 3600)
+register_labelled_tests(ComRpcFunctionalTests)
