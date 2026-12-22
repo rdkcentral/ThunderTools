@@ -36,7 +36,9 @@ PROMPTS_KEY = str(_PROMPTS_DIR).replace("\\", "/")
 PQA_DIR_KEY = str(_SCRIPT_DIR).replace("\\", "/")
 
 # Every /thunder-* command: its prompt file name (without .prompt.md), argument hint and description.
-# The descriptions match the prompt files' own descriptions.
+# A skill uses the description in its prompt file's front matter when there is one (see
+# prompt_description), so it never drifts from the prompt; the text here is only used for prompt
+# files without a front matter description.
 COMMANDS = [
     ("thunder-plugin-review", "<PluginName> [FileName]",
      "Semantic review of Thunder plugins against the Thunder plugin rule set."),
@@ -235,6 +237,25 @@ def find_skills_dir():
     return Path.home() / ".copilot" / "skills"
 
 
+def prompt_description(name, fallback):
+    """The description in the prompt file's front matter, or fallback if it has none."""
+    try:
+        lines = (_PROMPTS_DIR / f"{name}.prompt.md").read_text(encoding="utf-8-sig").splitlines()
+    except (OSError, UnicodeDecodeError):
+        return fallback
+    if not lines or lines[0].strip() != "---":
+        return fallback
+    for line in lines[1:]:
+        if line.strip() == "---":
+            break
+        if line.startswith("description:"):
+            value = line[len("description:"):].strip()
+            if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
+                value = value[1:-1].replace('\\"', '"') if value[0] == '"' else value[1:-1]
+            return value or fallback
+    return fallback
+
+
 def yaml_quote(text):
     return '"' + text.replace("\\", "\\\\").replace('"', '\\"') + '"'
 
@@ -286,7 +307,8 @@ def read_marker_source(skill_file):
         for line in skill_file.read_text(encoding="utf-8").splitlines():
             if line.startswith(SKILL_MARKER):
                 return line[len(SKILL_MARKER):].split(". Do not edit", 1)[0].replace(" from ", "", 1).strip()
-    except OSError:
+    except (OSError, UnicodeDecodeError):
+        # Unreadable or not UTF-8: not a skill this script wrote, so leave it alone
         pass
     return None
 
@@ -304,7 +326,7 @@ def install_skills():
             continue
         folder = skills_dir / name
         skill_file = folder / "SKILL.md"
-        new_text = skill_text(name, hint, description)
+        new_text = skill_text(name, hint, prompt_description(name, description))
         existed = skill_file.is_file()
         if folder.exists():
             source = read_marker_source(skill_file) if skill_file.is_file() else None
