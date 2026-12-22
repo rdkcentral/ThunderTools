@@ -35,31 +35,39 @@ _PROMPTS_DIR = _SCRIPT_DIR / "Prompts"
 PROMPTS_KEY = str(_PROMPTS_DIR).replace("\\", "/")
 PQA_DIR_KEY = str(_SCRIPT_DIR).replace("\\", "/")
 
-# Every /thunder-* command: its prompt file name (without .prompt.md), argument hint and description.
+# Every /thunder-* command: its prompt file name (without .prompt.md), argument hint, description and
+# auto-use text. Commands with auto-use text can also be started by Copilot when the user asks for that
+# in plain words ("review the DeviceInfo plugin"); the text tells Copilot when to use it. Commands
+# without it (None) run only when the user types the slash command, because they create or change
+# files (plugin skeletons, rule YAML files, reports).
 # A skill uses the description in its prompt file's front matter when there is one (see
 # prompt_description), so it never drifts from the prompt; the text here is only used for prompt
 # files without a front matter description.
 COMMANDS = [
     ("thunder-plugin-review", "<PluginName> [FileName]",
-     "Semantic review of Thunder plugins against the Thunder plugin rule set."),
+     "Semantic review of Thunder plugins against the Thunder plugin rule set.",
+     "Use it when the user asks to review, check or validate a Thunder plugin, even if they do not "
+     "type /thunder-plugin-review."),
     ("thunder-interface-review", "<InterfaceFile>",
-     "Semantic review of Thunder COM interfaces against the interface rule set."),
+     "Semantic review of Thunder COM interfaces against the interface rule set.",
+     "Use it when the user asks to review, check or validate a Thunder COM interface header (I*.h), "
+     "even if they do not type /thunder-interface-review."),
     ("thunder-generate-plugin", "",
      "Interactive Thunder plugin skeleton generator using PluginSkeletonGenerator.py — collects "
-     "parameters via VS Code dialogs and runs PSG in interactive mode."),
+     "parameters via VS Code dialogs and runs PSG in interactive mode.", None),
     ("thunder-plugin-rule-manager", "",
-     "Add, update, or remove Thunder plugin validation rules and keep related files in sync."),
+     "Add, update, or remove Thunder plugin validation rules and keep related files in sync.", None),
     ("thunder-interface-rule-manager", "",
-     "Add, update, or remove Thunder interface validation rules and keep related files in sync."),
+     "Add, update, or remove Thunder interface validation rules and keep related files in sync.", None),
     ("thunder-plugin-rule-catalog", "[--catalog | --exempted-catalog]",
      "Read-only, browsable HTML catalog of all plugin rules, or just the ones currently exempted. "
-     "Does not manage exemptions itself."),
+     "Does not manage exemptions itself.", None),
     ("thunder-interface-rule-catalog", "[--catalog | --exempted-catalog]",
      "Read-only, browsable HTML catalog of all interface rules, or just the ones currently exempted. "
-     "Does not manage exemptions itself."),
+     "Does not manage exemptions itself.", None),
 ]
 
-SLASH_COMMANDS = [f"/{name} {hint}".rstrip() for name, hint, _ in COMMANDS]
+SLASH_COMMANDS = [f"/{name} {hint}".rstrip() for name, hint, _, _ in COMMANDS]
 
 # First line after the frontmatter of every skill this script writes. A skill folder without it
 # was not made by this script and is never overwritten.
@@ -260,18 +268,18 @@ def yaml_quote(text):
     return '"' + text.replace("\\", "\\\\").replace('"', '\\"') + '"'
 
 
-def skill_text(name, hint, description):
+def skill_text(name, hint, description, auto_use):
     """SKILL.md for one command: it runs the prompt file of this ThunderTools folder unchanged."""
     prompt_file = f"{PROMPTS_KEY}/{name}.prompt.md"
     lines = [
         "---",
         f"name: {name}",
-        f"description: {yaml_quote(description + ' Run it only when the user invokes /' + name + '.')}",
+        f"description: {yaml_quote(description + ' ' + (auto_use or 'Run it only when the user invokes /' + name + '.'))}",
     ]
     if hint:
         lines.append(f"argument-hint: {yaml_quote(hint)}")
     lines += [
-        "disable-model-invocation: true",
+        f"disable-model-invocation: {'false' if auto_use else 'true'}",
         "---",
         f"{SKILL_MARKER} from {PQA_DIR_KEY}. Do not edit; run setup-prompts.py again instead. -->",
         "",
@@ -286,7 +294,9 @@ def skill_text(name, hint, description):
         f"   `{prompt_file}`",
         "",
         "2. The text the user typed after the command is this command's input"
-        + (f" (`{hint}`)." if hint else "."),
+        + (f" (`{hint}`)." if hint else ".")
+        + ("\n   If the user asked in plain words instead of typing the command, take that input from their"
+           "\n   message, and ask for it if it is missing." if auto_use else ""),
         "",
         "3. Wherever the prompt file refers to the `PluginQualityAdvisor` folder that it lives in (for",
         "   example \"resolved relative to the `PluginQualityAdvisor` folder this prompt file itself lives",
@@ -319,14 +329,14 @@ def install_skills():
     print(f"Skills folder: {skills_dir}")
     ok = True
     replaced = []
-    for name, hint, description in COMMANDS:
+    for name, hint, description, auto_use in COMMANDS:
         if not (_PROMPTS_DIR / f"{name}.prompt.md").is_file():
             print(f"  skipped {name}: {name}.prompt.md is missing in {PROMPTS_KEY}")
             ok = False
             continue
         folder = skills_dir / name
         skill_file = folder / "SKILL.md"
-        new_text = skill_text(name, hint, prompt_description(name, description))
+        new_text = skill_text(name, hint, prompt_description(name, description), auto_use)
         existed = skill_file.is_file()
         if folder.exists():
             source = read_marker_source(skill_file) if skill_file.is_file() else None
