@@ -367,6 +367,16 @@
       - Idempotent: skip if key already present
       - Print clear next steps
       NOTE: Only a single Python script is provided. No .ps1 or .sh variants.
+- [x] 3.2 Set up the /thunder-* commands as agent skills as well, so they work in Copilot harness chats (the
+      default for new chats, which run agent skills but not prompt files)
+      - Write ~/.copilot/skills/<command>/SKILL.md for all seven commands (PQA_SKILLS_DIR overrides); each
+        skill only points to its prompt file, which stays the single source
+      - disable-model-invocation: true, so a skill runs only when the user types the command
+      - Never overwrite a skill folder without the script's marker; switch skills that point to another
+        PluginQualityAdvisor folder; skip and report a command whose prompt file is missing
+      - Never rewrite a settings.json that is not plain JSON (comments or trailing commas): print the entry
+        to add by hand and exit non-zero
+      - VSCODE_SETTINGS_PATH overrides the settings.json location (used for testing)
 
 ## Phase 4: Documentation
 
