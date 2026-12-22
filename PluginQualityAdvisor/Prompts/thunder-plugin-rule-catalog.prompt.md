@@ -31,6 +31,25 @@ Running with no flags: ask (`vscode_askQuestions`) which of the two to generate.
 
 ---
 
+## Exemption Sources
+
+Read exemptions from the same places as `/thunder-plugin-review` (Step 1b), so the catalog and the review
+agree on what is exempted:
+
+1. **Repository exemptions files (committed with the plugins):** search every folder open in the workspace
+   for files named `thunder-plugin-exemptions.yaml` inside a folder named `Exemptions` (the folder can be
+   anywhere; skip `.git` and other hidden folders). Read every file found. A repository should have only
+   one; if one repository has several, use them all and say in chat that they should be merged.
+2. **Older local file:** `PluginQualityAdvisor/Exemptions/thunder-plugin-exemptions.local.yaml`, resolved
+   relative to the `PluginQualityAdvisor` folder this prompt lives in (not via a workspace-wide search).
+
+Missing files are normal: treat that source as empty and never create anything. Expand selectors exactly
+as the review does: `rule_id` → that rule; `phase: "phase_6"` → every rule under `phase_6_checkpoints`;
+`category: "concurrency"` → every holistic rule with that `category:`. `description` is for people reading
+the file and is never used to match rules.
+
+---
+
 ## Rule Groups Reference (17 groups)
 
 Loaded from `PluginQualityAdvisor/rules/thunder-plugin-rules.yaml` metadata at runtime. Current counts:
@@ -86,9 +105,12 @@ highlight.js CDN includes, same CSS), with `<title>Thunder Plugin Rule Catalog</
    | rule_06 | NULL vs nullptr | ⚠️ Warning | e.g. "IPlugin* plugin = NULL;" instead of nullptr | — |
    | rule_14 | Special Members Deleted | ⚠️ Warning | All 4 special members deleted on main class | Dictionary, Legacy |
 
-   "What it checks" is the rule's `violation_pattern`. "Exempted?" reads live from
-   `PluginQualityAdvisor/Exemptions/thunder-plugin-exemptions.local.yaml` — `—` if not exempted,
-   otherwise the scope (`Global` or the plugin name list).
+   "What it checks" is the rule's `violation_pattern`. "Exempted?" reads live from every source in
+   **Exemption Sources** above — `—` if not exempted, otherwise the scope (`Global` or the plugin name
+   list), followed by where it comes from: the repository folder name for a repository file (e.g.
+   `AppGateway (entservices-appgateway)`) or `local` for the older local file. When an entry has a
+   `reason`, add it after the scope (e.g. `Global — Legacy C API`). If several entries exempt the same
+   rule, list each one, separated by `<br>`.
 3. Each section ends with `<p class="back-link"><a href="#top">⬆ Back to top</a></p>`.
 
 **Post-generation:** write via terminal (`[System.IO.File]::WriteAllText`), verify non-empty, open via
@@ -113,7 +135,7 @@ exempted**, instead of all 92.
 2. Within each included group's table, list **only the exempted rules** in that group (same columns:
    Rule | Name | Severity | What it checks | Exempted?) — not the group's full rule set.
 3. If there are **no exemptions at all**, do not generate a file — tell the user directly in chat:
-   `No exemptions recorded yet — nothing to list. Add one with python PluginQualityAdvisor/exempt_manager.py add <rule_id> --scope <name>.`
+   `No exemptions recorded yet — nothing to list. Add one with python PluginQualityAdvisor/exempt_manager.py --path <absolute path in the plugin repository> add <rule_id> --scope <name>.`
 
 Same post-generation conventions (write via terminal, verify non-empty, open in browser) as every
 other report.
@@ -122,10 +144,10 @@ other report.
 
 ## Important Notes
 
-1. This prompt never writes to the exemptions file — it only reads it, to show current status.
+1. This prompt never writes to any exemptions file — it only reads them, to show current status.
    `exempt_manager.py` (standalone, no AI) is the tool for Add/Update/Remove/Clear.
-2. Always re-read both `thunder-plugin-rules.yaml` and the exemptions YAML fresh at the start of every
-   invocation — either may have changed since this prompt was last run.
+2. Always re-read `thunder-plugin-rules.yaml` and every exemptions file fresh at the start of every
+   invocation — any of them may have changed since this prompt was last run.
 3. If a developer asks to exempt something while looking at this catalog, tell them to run
-   `python PluginQualityAdvisor/exempt_manager.py add <rule_id> --scope <name>` — do not attempt to
-   write the exemption from this prompt.
+   `python PluginQualityAdvisor/exempt_manager.py --path <absolute path in the plugin repository> add <rule_id> --scope <name>`
+   — do not attempt to write the exemption from this prompt.

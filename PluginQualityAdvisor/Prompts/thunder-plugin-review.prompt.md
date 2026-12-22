@@ -299,7 +299,7 @@ End chat output with, **if there are no exempted findings**:
 
 **Always** end with, regardless of whether anything was exempted this run:
 ```
-💬 To exempt a plugin finding, run: python PluginQualityAdvisor/exempt_manager.py --rule-set plugin add {rule_id} --scope {PluginName}
+💬 To exempt a plugin finding, run: python PluginQualityAdvisor/exempt_manager.py --path <absolute path of the plugin repository> add {rule_id} --scope {PluginName}
 ```
 
 ---
@@ -570,7 +570,7 @@ if one or more findings were exempted, add the exempted count:
 ```
 and always end with, regardless of whether anything was exempted this run:
 ```
-💬 To exempt a plugin finding, run: python PluginQualityAdvisor/exempt_manager.py --rule-set plugin add {rule_id} --scope {PluginName}
+💬 To exempt a plugin finding, run: python PluginQualityAdvisor/exempt_manager.py --path <absolute path of the plugin repository> add {rule_id} --scope {PluginName}
 ```
 
 ### Post-Generation Action

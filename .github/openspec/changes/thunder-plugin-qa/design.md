@@ -277,28 +277,26 @@ The `setup-prompts.py` script does the following:
 - `thunder-plugin-rules.yaml`: version 3.11.0
   - 40 checkpoints, organisation: Phase1:3, Phase2:10, Phase3:3, Phase4:12, Phase5:3,
     Phase5C:2, Phase6:3, Phase7:3, Phase8:1; plus 52 holistic rules
-  - rule_86 (holistic, inter_plugin_design) added from the RDKV Thunder usage review:
-    no RPC client loopback to Thunder for inter-plugin access
-  - rule_87 (holistic, inter_plugin_design, suggestion) added from the same review: use Thunder
+  - rule_86 (holistic, inter_plugin_design, violation): no RPC client
+     loopback to Thunder for inter-plugin access
+  - rule_87 (holistic, inter_plugin_design, suggestion): use Thunder
     subsystems (preconditions / IsActive) instead of a provider plugin when only availability is needed
-  - rule_88 (holistic, com_safety, warning) added from the same review: no COM interface acquired,
+  - rule_88 (holistic, com_safety, warning): no COM interface acquired,
     stored and released without ever being used (e.g. NetworkManager's QueryInterface<IPlugin> keep-alive)
-  - rule_89 (holistic, concurrency, violation) added from the same review: a mutex must be unlocked by the
+  - rule_89 (holistic, concurrency, violation): a mutex must be unlocked by the
     thread that locked it (e.g. PowerManager's std::mutex released in a completion handler); use Core::BinairySemaphore
-  - rule_90 (holistic, inter_plugin_design, warning) added from the same review: one Root() per plugin plus
+  - rule_90 (holistic, inter_plugin_design, warning): one Root() per plugin plus
     QueryInterface, with complete IRemoteConnection handling, checked even for in-process configs (e.g. AppGateway)
   - rule_91 (holistic, inter_plugin_design, violation): a plugin must not start other plugins over COM-RPC
     (IShell::Activate, IController) or JSON-RPC (Controller activate); lifecycle-manager plugins downgraded to warning
   - rule_92 (Phase 7 checkpoint, violation, conditional): every Thunder header the plugin includes must have its
     library linked (websocket, cryptalgo, localtracer, ...; Plugins already re-exports Core/COM/Messaging);
     generalises rule_85, which keeps the generated JSON-RPC / Definitions case
-  - rule_93 (holistic, code_quality_security, warning): logging only through Thunder TRACE (TRACE, TRACE_GLOBAL,
-    TRACE_DURATION, TRACE_L1-L5); SYSLOG, LOGINFO/LOGERR, plugin logger macros, syslog(), RDK_LOG, GLib logging
-    are flagged, one finding per mechanism; direct printf/cout stay under rule_70
-  - v3.11.0: rule_93 merged into rule_70 ("Logging Uses Thunder TRACE Only (No printf)"). One rule now covers all
-    non-TRACE logging, with direct console output (printf/fprintf(stderr)/cout/cerr) as one more mechanism, so the
-    two rules can no longer disagree on scope, exclusions (tests/tools/vendored), sprintf/snprintf or finding count.
-    rule_93 is retired and not reused; totals are now 92 rules / 52 holistic
+  - v3.11.0: rule_70 (holistic, code_quality_security, warning) renamed "Logging Uses Thunder TRACE Only (No printf)"
+    and extended to all non-TRACE logging: only TRACE, TRACE_GLOBAL, TRACE_DURATION and TRACE_L1-L5 are allowed;
+    SYSLOG, LOGINFO/LOGERR, plugin logger macros, syslog(), RDK_LOG, GLib logging and direct console output
+    (printf/fprintf(stderr)/cout/cerr) are flagged, one finding per mechanism; tests, tools and vendored code are
+    not flagged
   - New checkpoints added over v1.0.0: rule_08 (nullptr after Release), rule_09–10 (COM ownership + no-throw), rule_16
     rule_33 (connectionId guard),
     rule_35 (JSON::Container configuration), rule_36 (no hardcoded numeric tuning parameters)
@@ -309,13 +307,17 @@ The `setup-prompts.py` script does the following:
 
 ## Exemption Architecture
 
-Exemption handling is an extension of the existing review flow, not a separate prompt or service. The standalone Python CLI writes local state, and the review prompts read that state.
+Exemption handling is an extension of the existing review flow, not a separate prompt or service. The standalone Python CLI writes the exemptions file, and the reviews read it. Plugin exemptions are shared team policy, committed in the plugin's own repository; interface exemptions stay local.
 
 ```text
-python PluginQualityAdvisor/exempt_manager.py --rule-set plugin add rule_14 --scope Dictionary
+python PluginQualityAdvisor/exempt_manager.py --path C:\work\entservices-appgateway add rule_06 --scope AppGateway --reason "Legacy C API"
        |
        v
-PluginQualityAdvisor/Exemptions/thunder-plugin-exemptions.local.yaml
+<plugin repository>/<any folder>/Exemptions/thunder-plugin-exemptions.yaml   (one per repository, committed)
+       |
+       +--> /thunder-plugin-review and /thunder-plugin-rule-catalog (search the workspace; also read the
+       |    older local PluginQualityAdvisor/Exemptions/thunder-plugin-exemptions.local.yaml)
+       +--> Copilot pull request review (skills/code-review/SKILL.md; searches the PR's repository)
        |
        v
 Load rules -> load exemptions -> execute all rules -> JUDGE -> apply exemption -> report
@@ -325,14 +327,14 @@ Load rules -> load exemptions -> execute all rules -> JUDGE -> apply exemption -
               EXEMPT table-only row                               normal Issue Summary + Detailed Findings
 ```
 
-The interface review uses the same flow with its own local file and 19-rule set. Only `exempt_manager.py` creates the folder/file, and only when it actually writes (e.g. `add`) — never on a pure read. Neither review prompt creates anything: if the folder or file is missing when a review runs, it simply treats every rule as not exempted and continues, leaving the filesystem untouched. Local files are ignored by Git and are not shared policy.
+The interface review uses the same flow with the local `PluginQualityAdvisor/Exemptions/thunder-interface-exemptions.local.yaml` and the 19-rule set. `*.local.yaml` files are ignored by Git (`.gitignore` at the ThunderTools root). Only `exempt_manager.py` creates a folder or file, and only when it actually writes (e.g. `add`) — never on a pure read such as `list`. No review or catalog prompt creates anything: if the folder or file is missing, it treats every rule as not exempted and continues, leaving the filesystem untouched.
 
 ## Exemption Schema and CLI
 
-Each entry contains exactly one selector (`rule_id`, `phase`, or `category`) and `scope`. Scope is `global` or a list of plugin/interface names. The schema has no reason, expiry, author, or other audit metadata.
+Each entry contains exactly one selector (`rule_id`, `phase`, or `category`) and `scope`. Scope is `global` or a list of names: plugin names or plugin folder names (compared without regard to case) for plugin rules, interface names for interface rules. A plugin repository entry may also carry an optional `reason`; interface entries have none. The CLI also writes a `description` (rule name and severity, or group name and size) for people reading the file; it is never used to match rules. There is no expiry, author, or other audit metadata.
 
-`PluginQualityAdvisor/exempt_manager.py` is the only authoring interface. It uses the Python standard library and supports `list`, `add`, `update`, `remove`, and `clear` with `--rule-set plugin|interface`. The read-only rule catalog may display exemption status but never changes local state.
+`PluginQualityAdvisor/exempt_manager.py` is the only authoring tool. It uses the Python standard library and supports `list`, `add`, `update`, `remove`, and `clear`, with `--rule-set plugin|interface` and `--path` (plugin repository folder). It keeps one exemptions file per repository: if the repository already has one elsewhere, that file is used. `clear --scope NAME` takes the name out of each entry's scope and deletes an entry only when no names are left. The read-only rule catalogs may display exemption status but never change any file.
 
 ## Exemption Report Boundary
 
-PASS and SKIP remain unchanged. A non-exempt failure stays in the normal Issue Summary and receives a detailed finding. A matching VIOLATION, WARNING, or SUGGESTION is reclassified as `EXEMPT` only after JUDGE, omitted from the blocking Issue Summary, and rendered once in a separate table with exactly `Rule`, `Status`, `File`, `Line`, and `Issue` columns. The Issue value is concise and one line; no expanded `What's wrong`, `Code found`, `Fix`, or reason block is generated for exempted findings.
+PASS and SKIP remain unchanged. A non-exempt failure stays in the normal Issue Summary and receives a detailed finding. A matching VIOLATION, WARNING, or SUGGESTION is reclassified as `EXEMPT` only after JUDGE, omitted from the blocking Issue Summary, and rendered once in a separate table with exactly `Rule`, `Status`, `File`, `Line`, and `Issue` columns. The Issue value is concise and one line, with ` (reason: <reason>)` appended when the plugin repository entry has one; no expanded `What's wrong`, `Code found`, or `Fix` block and no separate reason column is generated for exempted findings.

@@ -328,7 +328,7 @@ The manager confirms the rule name before deleting.
 ## Interface Rule
 
 Action:      Add | Update | Remove
-Rule_ID:     e.g. core_16_1 or advisory_m6_1
+Rule_ID:     e.g. core_17_1 or advisory_m4_1
 Rule_List:   core | advisory
 Name:        Title Case, 2-5 words
 Severity:    violation | warning | suggestion

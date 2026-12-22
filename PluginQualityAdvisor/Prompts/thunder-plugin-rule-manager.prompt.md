@@ -12,6 +12,7 @@ This prompt manages rules in `PluginQualityAdvisor/rules/thunder-plugin-rules.ya
 3. `PluginQualityAdvisor/README.md` - rule counts in the documentation
 4. `.github/openspec/changes/thunder-plugin-qa/specs/plugin/spec.md` - spec requirements
 5. `.github/openspec/changes/thunder-plugin-qa/specs/plugin/Thunder-plugin-rules.md` - human-readable rule reference (Rule Index table + per-rule section)
+6. `PluginQualityAdvisor/Update-Template-Guide/plugin-rule-template-guide.md` - current rule ranges and next free rule ID
 
 ---
 
@@ -209,6 +210,10 @@ Rule definitions are **never** embedded in this prompt (it loads them from the Y
 - Add/update the rule's row in the **Rule Index** table (rule link, name, severity, phase or category)
 - Add/update the rule's `### rule_XX` section under the matching phase/category heading, using the same layout as its neighbours
 
+### Update `Update-Template-Guide/plugin-rule-template-guide.md`:
+
+- On ADD: update the "Current rule ranges" list (phase checkpoints or holistic rules, with the new count) and set "Next free ID" to the next unused number
+
 ---
 
 ## Step 4 - Remove Rule
@@ -229,6 +234,9 @@ Rule definitions are **never** embedded in this prompt (it loads them from the Y
 
 ### From `specs/plugin/Thunder-plugin-rules.md`:
 - Remove the rule's Rule Index row and its `### rule_XX` section
+
+### From `Update-Template-Guide/plugin-rule-template-guide.md`:
+- Update the "Current rule ranges" list and its counts
 
 ---
 
@@ -251,6 +259,7 @@ After completing all changes, display:
 | README.md | Rule counts [updated/unchanged] |
 | specs/plugin/spec.md | [Added/Updated/Removed] scenario |
 | specs/plugin/Thunder-plugin-rules.md | [Added/Updated/Removed] Rule Index row and rule section |
+| plugin-rule-template-guide.md | Rule ranges / next free ID [updated/unchanged] |
 ```
 
 ---

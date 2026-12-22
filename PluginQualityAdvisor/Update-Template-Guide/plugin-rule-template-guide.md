@@ -126,8 +126,7 @@ Sequential identifier in the format `rule_XX` (e.g. `rule_17`, `rule_41`).
 Current rule ranges:
 - rule_01 to rule_38, plus rule_85 and rule_92: Phase checkpoints (40)
 - rule_39 to rule_84, plus rule_86 to rule_91: Holistic rules (52)
-- rule_93: retired in v3.11.0 (merged into rule_70); do not reuse, so older reports stay unambiguous
-- Next free ID: rule_94
+- Next free ID: rule_93
 
 ---
 

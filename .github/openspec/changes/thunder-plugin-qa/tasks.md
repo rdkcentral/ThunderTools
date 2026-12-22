@@ -453,52 +453,63 @@
 - [x] 6.6 Keep both rule catalogs (`thunder-plugin-rule-catalog.prompt.md`, `thunder-interface-rule-catalog.prompt.md`) read-only and remove obsolete exemption prompt/reply references from documentation.
 - [x] 6.8 Create `thunder-interface-rule-catalog.prompt.md` to match the plugin catalog (it was missing after the merge — asymmetric with the plugin side), and document both catalog commands in `README.md`'s Commands table, a dedicated section, and the Project Structure tree.
 - [x] 6.7 Validate the CLI, prompt/report diagnostics, generated report shape, and stale-reference scans.
+- [x] 6.9 Move plugin exemptions into the plugin's own repository: one committed `Exemptions/thunder-plugin-exemptions.yaml`
+      per repository (folder anywhere in it, scope by plugin name or folder name, optional `reason`, CLI-filled
+      `description`), found by `/thunder-plugin-review`, the plugin rule catalog and the Copilot pull request review
+      (`skills/code-review/SKILL.md`). The older local plugin file is still read. Interface exemptions stay local and
+      have no reason. This replaces the local-only storage of 6.1 and the no-reason schema of 6.3 for plugin rules.
+- [x] 6.10 Fix the exemption follow-ups: `.gitignore` now ignores `PluginQualityAdvisor/Exemptions/*.local.yaml` and
+      `PluginQualityAdvisor/Reports/` (the rule was documented but missing); `exempt_manager.py clear --scope NAME` takes
+      the name out of each entry's scope (without regard to case) and deletes an entry only when no names are left;
+      `list` no longer creates the folder or file; `--reason` is refused for the interface rule set; the plugin rule
+      catalog reads the repository exemptions files as well as the local file. Updated: README, specs (exemptions,
+      reports, plugin), design.md, proposal.md.
 
-## Phase 7: Rules from the RDKV Thunder usage review
+## Phase 7: Additional plugin rules
 
 - [x] 7.1 Add `rule_86` "No RPC Client Loopback to Thunder for Inter-Plugin Access" (holistic, inter_plugin_design,
-      violation) from row 1 of `RDKV-Thunder-Usage.xlsx` (High priority): an in-process plugin opening an
+      violation): an in-process plugin opening an
       `RPC::CommunicatorClient` / JSON-RPC client link back to its own Thunder to reach another plugin's interface.
       Fix: `QueryInterfaceByCallsign` for transient use, `PluginSmartInterfaceType` for persistent dependencies.
       Not flagged: standalone programs, links to non-Thunder servers, server-side `RPC::Communicator` listeners.
       Updated: rules YAML (metadata 86 / 47), review prompt (counts + completeness sweep entry), README,
       plugin catalog prompt, rule template guide, exempt_manager.py (menu counts now read from the YAML),
       specs (plugin, reports, exemptions), Thunder-plugin-rules.md, design.md, proposal.md.
-      (Row 2, SmartLinkType loopback, is already covered by rule_11.)
+      (SmartLinkType loopback is already covered by rule_11.)
 - [x] 7.2 Extend `rule_24` and `rule_29` for JSON-RPC methods registered in the plugin constructor
-      (row 3 of `RDKV-Thunder-Usage.xlsx`, Medium: methods callable before `Initialize()`; reference ThunderNanoServices
+      (methods callable before `Initialize()`; reference ThunderNanoServices
       `Cobalt/Cobalt.cpp`). `rule_24` now names constructor registration as non-trivial logic; `rule_29` now
       checks the constructor too and no longer SKIPs a plugin that registers there. No new rule; total stays 86.
-- [x] 7.3 Make `rule_74` strict about detached threads (row 4 of `RDKV-Thunder-Usage.xlsx`, Low: one-shot threads
+- [x] 7.3 Make `rule_74` strict about detached threads (one-shot threads
       such as rdkservices `RDKShell.cpp:836`). Every `.detach()` / `pthread_detach()` thread is flagged, no exceptions;
       fix named as a member `Core::WorkerPool::JobType` (reference ThunderNanoServicesRDK `WebBridge/WebBridge.h:175`,
       plus `Revoke()` in `Deinitialize()`) or `Core::IWorkerPool::Instance().Submit()`. Review prompt sweep now searches
       `.detach(`. Severity stays warning; name unchanged; total stays 86.
 - [x] 7.4 Add `rule_87` "Use Subsystems Instead of a Provider Plugin for Availability" (holistic,
-      inter_plugin_design, suggestion) from row 7 of `RDKV-Thunder-Usage.xlsx` (Medium, nice to have).
+      inter_plugin_design, suggestion).
       Based on a read-only survey: ThunderNanoServices consumers only declare preconditions (BackOffice, Cobalt,
       DIALServer, ...); RDK NetworkManager controls INTERNET (set once, never NOT_INTERNET; nobody sets NETWORK);
       RDK MaintenanceManager and TextToSpeech use org.rdk.Network only for isConnectedToInternet /
       onInternetStatusChange. Updated: rules YAML (v3.4.0, 87 / 48, inter_plugin_design 7), review prompt (counts +
       completeness sweep), catalog prompt, README, template guide (next free rule_88), specs (plugin, reports,
       exemptions), Thunder-plugin-rules.md, design.md, proposal.md.
-- [x] 7.5 Add `rule_88` "No Acquired-but-Unused COM Interfaces" (holistic, com_safety, warning) from row 8 of
-      `RDKV-Thunder-Usage.xlsx` (Medium): rdkcentral networkmanager `plugin/NetworkManager.cpp` stores
+- [x] 7.5 Add `rule_88` "No Acquired-but-Unused COM Interfaces" (holistic, com_safety, warning):
+      rdkcentral networkmanager `plugin/NetworkManager.cpp` stores
       `_networkManager->QueryInterface<PluginHost::IPlugin>()` and only releases it; the implementation's interface
       map has no IPlugin, so it is always nullptr (a keep-alive workaround instead of a root-caused refcount fix).
       Pattern found only in NetworkManager across rdkcentral. Updated: rules YAML (v3.5.0, 88 / 49, com_safety 6),
       review prompt (counts + completeness sweep), catalog prompt, README, template guide (next free rule_89),
       specs (plugin, reports, exemptions), Thunder-plugin-rules.md, design.md, proposal.md.
-- [x] 7.6 Add `rule_89` "Mutex Unlocked Only by the Locking Thread" (holistic, concurrency, violation) from row 9 of
-      `RDKV-Thunder-Usage.xlsx` (Medium): rdkcentral entservices-deviceanddisplay PowerManager `SetPowerState()` locks a
+- [x] 7.6 Add `rule_89` "Mutex Unlocked Only by the Locking Thread" (holistic, concurrency, violation):
+      rdkcentral entservices-deviceanddisplay PowerManager `SetPowerState()` locks a
       `static std::mutex selfLock` and, for sync state changes, unlocks it in the completion handler passed to
       `_modeChangeController->Schedule()` (caller, ACK TIMER or last-acking client thread); its comment wrongly claims
       std::mutex allows this unlike Core::CriticalSection. Fix: Core::BinairySemaphore (reference ThunderNanoServices
       Snapshot). Updated: rules YAML (v3.6.0, 89 / 50, concurrency 14), review prompt (counts + completeness sweep),
       catalog prompt, README, template guide (next free rule_90), specs (plugin, reports, exemptions),
       Thunder-plugin-rules.md, design.md, proposal.md.
-- [x] 7.7 Add `rule_90` "Single Root() Per Plugin With Complete OOP Handling" (holistic, inter_plugin_design, warning)
-      from row 10 of `RDKV-Thunder-Usage.xlsx` (Medium): rdkcentral entservices-appgateway AppGateway calls
+- [x] 7.7 Add `rule_90` "Single Root() Per Plugin With Complete OOP Handling" (holistic, inter_plugin_design, warning):
+      rdkcentral entservices-appgateway AppGateway calls
       `service->Root<>()` twice into one `mConnectionId` and declares `Deactivated()` without registering an
       `IRemoteConnection::INotification`; it works only because its production config is in-process (Thunder
       Shell.cpp: no root section → in-process, connection id 0). Same pattern in entservices-deviceinfo DeviceInfo
@@ -507,7 +518,7 @@
       review prompt (counts + completeness sweep), catalog prompt, README, template guide (next free rule_91),
       specs (plugin, reports, exemptions), Thunder-plugin-rules.md, design.md, proposal.md.
 - [x] 7.8 Add `rule_91` "No Activating Other Plugins From Plugin Code" (holistic, inter_plugin_design, violation),
-      requested directly (not from the spreadsheet): a plugin must not start other plugins over COM-RPC
+      a plugin must not start other plugins over COM-RPC
       (IShell::Activate via QueryInterfaceByCallsign<IShell>, IController::ILifeTime) or JSON-RPC (Controller
       "activate"). Read-only survey: rdkservices DisplaySettings, XCast, Telemetry, DeviceIdentification,
       FirmwareUpdate, Packager (Utils::activatePlugin, no-timeout wait), RDKShell restoreWrapper (JSON-RPC);
@@ -522,26 +533,16 @@
       case. Read-only survey: rdkservices Messenger (Cryptalgo), XCast (SecurityUtil found but not linked),
       HdmiCecSink/HdmiCec_2 (unused websocket/URL.h); ThunderNanoServices NetworkControl (Cryptalgo). Updated: rules
       YAML (v3.9.0, 92 / 40 phase checkpoints, Phase 7: 3), review prompt (counts + completeness sweep), catalog prompt,
-      rule-manager prompt, README, template guide (next free rule_93), specs (plugin, reports, exemptions),
+      rule-manager prompt, README, template guide, specs (plugin, reports, exemptions),
       Thunder-plugin-rules.md, design.md, proposal.md.
-- [x] 7.10 Add `rule_93` "Logging Uses Thunder TRACE Only" (holistic, code_quality_security, warning), requested
-      directly; the team confirmed TRACE only (so Thunder SYSLOG is flagged too). Allowed: TRACE, TRACE_GLOBAL,
-      TRACE_DURATION(_GLOBAL), TRACE_L1-L5, and helper macros that expand only to these (macro list checked in Thunder
-      messaging/TraceControl.h, Logging.h, core/Trace.h). Flagged, one finding per mechanism: SYSLOG, RDK
-      LOGINFO/LOGERR/LOGWARN/LOGDBG, plugin logger families (NMLOG_*, DSLOG_*, MIRACASTLOG_*, TTSLOG_*, SAPLOG_*,
-      MM_LOG*), syslog(), RDK_LOG, GLib logging, std::clog, puts/perror. Direct printf/cout stay under rule_70, whose
-      text now cross-references rule_93 (and no longer lists SYSLOG as allowed in Thunder-plugin-rules.md). Updated:
-      rules YAML (v3.10.0, 93 / 53, code_quality_security 8), review prompt (counts + completeness sweep), catalog
-      prompt, README, template guide (next free rule_94), specs (plugin, reports, exemptions), Thunder-plugin-rules.md,
+- [x] 7.10 Extend `rule_70` to "Logging Uses Thunder TRACE Only (No printf)" (v3.11.0, holistic,
+      code_quality_security, warning), requested directly; the team confirmed TRACE only (so Thunder SYSLOG is
+      flagged too). Allowed: TRACE, TRACE_GLOBAL, TRACE_DURATION(_GLOBAL), TRACE_L1-L5, and helper macros that expand
+      only to these (macro list checked in Thunder messaging/TraceControl.h, Logging.h, core/Trace.h). Flagged, one
+      finding per mechanism: SYSLOG, RDK LOGINFO/LOGERR/LOGWARN/LOGDBG, plugin logger families (NMLOG_*, DSLOG_*,
+      MIRACASTLOG_*, TTSLOG_*, SAPLOG_*, MM_LOG*), syslog(), RDK_LOG, GLib logging, std::clog, puts/perror, and direct
+      console output (printf, vprintf, fprintf to stdout/stderr, vfprintf, std::cout, std::cerr). Not flagged:
+      sprintf/snprintf, fprintf to data files, standalone tools, test/mock code and vendored sources. Updated: rules
+      YAML (v3.11.0, 92 / 52, code_quality_security 7), review prompt (counts, last-rule gate rule_91, completeness
+      sweep), catalog prompt, README, template guide, specs (plugin, reports, exemptions), Thunder-plugin-rules.md,
       design.md, proposal.md.
-- [x] 7.11 Merge `rule_93` into `rule_70` (v3.11.0). The two rules had the same goal (log only through Thunder TRACE),
-      severity (warning), category and fix, but split by call type, which made them disagree: a printf-wrapping macro
-      could land in either; rule_93's DO NOT FLAG list (standalone tools, test/mock code, vendored sources) did not apply
-      to rule_70; the rule_70 sweep searched sprintf/snprintf, which rule_93 explicitly does not flag; and only rule_93
-      grouped findings per mechanism. rule_70 keeps its upstream ID and now carries rule_93's ALLOWED / FLAG / DO NOT FLAG
-      lists, renamed "Logging Uses Thunder TRACE Only (No printf)"; direct console output (printf, vprintf, fprintf to
-      stdout/stderr, vfprintf, std::cout, std::cerr) is one more FLAG mechanism; sprintf/snprintf and fprintf to data
-      files are DO NOT FLAG. rule_93 removed (it was the last ID, so no renumbering) and retired, not reused (next free
-      stays rule_94). Updated: rules YAML (v3.11.0, 92 / 52, code_quality_security 7), review prompt (counts, last-rule
-      gate rule_91, merged completeness-sweep line), catalog prompt, README, template guide, specs (plugin, reports,
-      exemptions), Thunder-plugin-rules.md, design.md, proposal.md.

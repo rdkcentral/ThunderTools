@@ -29,7 +29,11 @@ ThunderTools/PluginQualityAdvisor/
 │   ├── thunder-interface-rule-manager.prompt.md
 │   ├── thunder-plugin-rule-catalog.prompt.md
 │   └── thunder-interface-rule-catalog.prompt.md
-├── Exemptions/                      (git-ignored, local-only)
+├── skills/
+│   └── code-review/
+│       └── SKILL.md                 (PQA steps for the Copilot pull request review)
+├── Exemptions/                      (local-only; *.local.yaml is git-ignored. Plugin exemptions are
+│                                     committed in each plugin repository as Exemptions/thunder-plugin-exemptions.yaml)
 └── rules/
     ├── thunder-plugin-rules.yaml
     └── thunder-interface-rules.yaml
@@ -116,7 +120,6 @@ The `setup-prompts.py` script MUST modify the user-level VS Code `settings.json`
 The file `ThunderTools/PluginQualityAdvisor/rules/thunder-plugin-rules.yaml` MUST exist
 with version `3.11.0` and contain all 92 rules numbered sequentially (rule_01 to rule_92, with
 `rule_85` to `rule_92` appended after `rule_84`; `rule_85` and `rule_92` sit in Phase 7).
-`rule_93` was merged into `rule_70` in v3.11.0 and MUST NOT be reused.
 
 #### Scenario: Metadata block
 - GIVEN the YAML file

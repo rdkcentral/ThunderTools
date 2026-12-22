@@ -1870,7 +1870,7 @@ phase_8_checkpoints:
 
 # ===========================================================================================
 # HOLISTIC RULES — 8 sub-phases (52 rules: rule_39 to rule_84, plus rule_86 to rule_91)
-# EXTENDED RULES — rule_71 to rule_84 (14 rules added from field review), rule_86–rule_91 (added from the RDKV Thunder usage review); TRACE-only logging is rule_70 (rule_93 was merged into it in v3.11.0)
+# EXTENDED RULES — rule_71 to rule_84 (14 rules added from field review), rule_86–rule_91
 # Conventions & Encapsulation | Lifecycle & State Integrity | Concurrency & Threading
 # COM Reference & Memory Safety | Resource Management | JSON-RPC Compliance
 # Inter-Plugin & OOP Design | Code Quality & Security

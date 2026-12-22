@@ -11,6 +11,7 @@ This prompt manages rules in `PluginQualityAdvisor/rules/thunder-interface-rules
 2. `PluginQualityAdvisor/Prompts/thunder-interface-review.prompt.md` - Quick Reference table + rule detail blocks
 3. `.github/openspec/changes/thunder-plugin-qa/specs/interface/spec.md` - spec requirements
 4. `.github/openspec/changes/thunder-plugin-qa/specs/interface/Thunder-interface-rules.md` - human-readable rule reference (Summary table + per-rule section)
+5. `PluginQualityAdvisor/Update-Template-Guide/interface-rule-template-guide.md` - current core and advisory rule lists
 
 ---
 
@@ -112,7 +113,7 @@ Then go to **Step 3**.
 
 Ask all fields via `vscode_askQuestions`:
 
-- **id**: What is the rule ID? (e.g. `core_16_1` or `advisory_m6_1`)
+- **id**: What is the rule ID? (e.g. `core_17_1` or `advisory_m4_1`)
   Message: Core rules use `core_N_1` numbering. Advisory rules use `advisory_mN_1`.
 
 - **name**: What is the rule name? (Title Case, e.g. "No Inline Default Values")
@@ -161,6 +162,10 @@ Ask all fields via `vscode_askQuestions`:
 
 1. Add/update the rule's row in the Summary table and its `### <id> — <Name>` section
 
+### Update `Update-Template-Guide/interface-rule-template-guide.md`:
+
+1. On ADD: update the "Current core rules" or "Current advisory rules" line (last ID and count)
+
 ---
 
 ## Step 4 - Remove Rule
@@ -178,6 +183,9 @@ Ask all fields via `vscode_askQuestions`:
 
 ### From `specs/interface/Thunder-interface-rules.md`:
 - Remove the rule's Summary table row and its section
+
+### From `Update-Template-Guide/interface-rule-template-guide.md`:
+- Update the "Current core rules" or "Current advisory rules" line
 
 ---
 
@@ -199,6 +207,7 @@ After completing all changes, display:
 | thunder-interface-review.prompt.md | Quick Reference table [updated/row added/row removed] |
 | specs/interface/spec.md | Requirement [added/updated/removed] |
 | specs/interface/Thunder-interface-rules.md | Summary row and rule section [added/updated/removed] |
+| interface-rule-template-guide.md | Current rule lists [updated/unchanged] |
 ```
 
 ---

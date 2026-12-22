@@ -1,7 +1,7 @@
 # Thunder Plugin Rules — v3.11.0
 
 > Human-readable reference for `ThunderTools/PluginQualityAdvisor/rules/thunder-plugin-rules.yaml` (the source of truth).
-> 92 rules: 40 phase checkpoints (rule_01–rule_38, rule_85 and rule_92) + 52 holistic rules (rule_39–rule_84 and rule_86–rule_91). rule_93 was merged into rule_70 in v3.11.0.
+> 92 rules: 40 phase checkpoints (rule_01–rule_38, rule_85 and rule_92) + 52 holistic rules (rule_39–rule_84 and rule_86–rule_91).
 
 ### Severity Levels
 
@@ -2201,7 +2201,7 @@ Register<JsonData::SetParams, JsonData::SetResult>(_T("method"), &Plugin::Method
 
 **What to check:** The plugin logs **only** through Thunder's TRACE macros — nothing else.
 
-> v3.11.0: rule_93 ("Logging Uses Thunder TRACE Only") was merged into this rule, which previously covered only direct `printf` / `cout` calls. rule_93 is retired and not reused.
+> v3.11.0: this rule previously covered only direct `printf` / `cout` calls; it now covers all logging that does not go through Thunder TRACE.
 
 | | Logging |
 |---|---|
@@ -2239,7 +2239,7 @@ TRACE(Trace::Error, (_T("open failed: %s"), path.c_str()));
 
 ## Extended Rules (rule_71 – rule_84, rule_86 – rule_91)
 
-These rules were added from field review and cover advanced patterns: ILocalDispatcher misuse, AddRef/Release override, COMRPC proxy safety, WorkerPool preference, COMRPC re-entrancy, IController misuse, no curl, no process spawning, no hardcoded callsigns, ProxyType, Core env APIs, no sleep, heavy Initialize, JSONRPC dispatch override, and (rule_86–rule_89, from the RDKV Thunder usage review) RPC client loopback to Thunder, subsystems instead of a provider plugin for availability, acquired-but-unused COM interfaces, mutexes unlocked only by the locking thread, a single Root() per plugin with complete OOP handling, and no activating other plugins from plugin code. (Logging only through Thunder TRACE is rule_70.)
+These rules were added from field review and cover advanced patterns: ILocalDispatcher misuse, AddRef/Release override, COMRPC proxy safety, WorkerPool preference, COMRPC re-entrancy, IController misuse, no curl, no process spawning, no hardcoded callsigns, ProxyType, Core env APIs, no sleep, heavy Initialize, JSONRPC dispatch override, and (rule_86–rule_91) RPC client loopback to Thunder, subsystems instead of a provider plugin for availability, acquired-but-unused COM interfaces, mutexes unlocked only by the locking thread, a single Root() per plugin with complete OOP handling, and no activating other plugins from plugin code. (Logging only through Thunder TRACE is rule_70.)
 
 ---
 

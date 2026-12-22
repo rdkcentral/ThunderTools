@@ -58,7 +58,7 @@ automatically.
 - Interface report: `Reports/interface/{InterfaceName}_{YYYY-MM-DD}.html`
 - Issue Summary table with clickable `[rule_id - Name](#issue-N)` links navigating to non-exempt detailed sections
 - Each non-exempt finding has: What's wrong (plain English), Code found, Fix
-- Exempted findings use a separate table with Rule, Status, File, Line, and a concise Issue description; no reason field
+- Exempted findings use a separate table with Rule, Status, File, Line, and a concise Issue description; no separate reason column (an optional reason from the plugin repository's exemptions file is appended to the Issue)
 - PASS and SKIP rules excluded from individual findings — only totals are shown
 - Written via terminal to avoid VS Code editor buffer conflicts; opened in a browser or Simple Browser
 
@@ -92,8 +92,8 @@ it is acceptable. Severity is never escalated above what the YAML defines.
 ThunderTools/PluginQualityAdvisor/
 ├── README.md
 ├── setup-prompts.py           (cross-platform, Python 3)
-├── exempt_manager.py          (standalone local exemption CLI)
-├── Exemptions/                (runtime-created, git-ignored local state)
+├── exempt_manager.py          (standalone exemption CLI)
+├── Exemptions/                (runtime-created local state; *.local.yaml is git-ignored)
 ├── Update-Template-Guide/
 │   ├── plugin-rule-template-guide.md
 │   └── interface-rule-template-guide.md
@@ -105,24 +105,30 @@ ThunderTools/PluginQualityAdvisor/
 │   ├── thunder-interface-rule-manager.prompt.md
 │   ├── thunder-plugin-rule-catalog.prompt.md
 │   └── thunder-interface-rule-catalog.prompt.md
+├── skills/
+│   └── code-review/
+│       └── SKILL.md           (PQA steps for the Copilot pull request review)
 ├── rules/
 │   ├── thunder-plugin-rules.yaml
 │   └── thunder-interface-rules.yaml
-└── Reports/
+└── Reports/                   (generated, git-ignored)
     ├── plugin/
     │   └── {PluginName}_{YYYY-MM-DD}.html
-    └── interface/
-        └── {InterfaceName}_{YYYY-MM-DD}.html
+    ├── interface/
+    │   └── {InterfaceName}_{YYYY-MM-DD}.html
+    └── catalog/
+        └── plugin-rules_ / plugin-exempted_ / interface-rules_ / interface-exempted_{YYYY-MM-DD}.html
 ```
 
 ## Rule Exemptions
 
 Rule exemptions are part of the PluginQualityAdvisor review system and are documented in this change rather than a separate OpenSpec change. They preserve visibility of accepted deviations without skipping validation.
 
-- Store plugin and interface exemptions in local, git-ignored YAML files under `PluginQualityAdvisor/Exemptions/`.
-- Use the standalone standard-library `PluginQualityAdvisor/exempt_manager.py` for `list`, `add`, `update`, `remove`, and `clear`; no exemption slash command or review-reply shortcut is required.
+- Store plugin exemptions in the plugin's own repository, in one committed `Exemptions/thunder-plugin-exemptions.yaml` per repository (the folder can be anywhere in it), so they are reviewed in pull requests and shared by the team. `/thunder-plugin-review`, the plugin rule catalog and the Copilot pull request review find it by searching the repository.
+- Keep interface exemptions local, in the git-ignored `PluginQualityAdvisor/Exemptions/thunder-interface-exemptions.local.yaml`.
+- Use the standalone standard-library `PluginQualityAdvisor/exempt_manager.py` for `list`, `add`, `update`, `remove`, and `clear` (`--path` selects the plugin repository); no exemption slash command or review-reply shortcut is required.
 - Every rule still executes and receives contextual JUDGE processing. Only a matching failure is reclassified as `EXEMPT` after JUDGE.
 - Exempted findings remain visible in a separate table with `Rule`, `Status`, `File`, `Line`, and a concise one-line `Issue` description.
-- Exempted findings do not receive expanded detail blocks and the exemption schema has no reason or audit-metadata field.
+- Exempted findings do not receive expanded detail blocks. A plugin repository entry may carry an optional `reason` (shown at the end of the Issue) and a CLI-filled `description` for readers; there is no audit metadata.
 
-The existing rule catalog remains read-only. It may display exemption status but does not author or modify exemption state.
+The existing rule catalogs remain read-only. They may display exemption status but do not author or modify any exemptions file.

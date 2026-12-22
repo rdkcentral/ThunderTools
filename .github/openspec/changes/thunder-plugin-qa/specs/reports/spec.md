@@ -64,15 +64,15 @@ Both `thunder-plugin-review.prompt.md` (Report Generation Rules section) and `th
 
 ### Requirement: Exempted Findings are table-only
 
-When one or more failures are reclassified as `EXEMPT`, the report MUST place them after Skipped Rules in a separate Exempted Findings section. The section MUST contain exactly one table with `Rule`, `Status`, `File`, `Line`, and `Issue` columns. Each Issue value MUST be a concise one-line description.
+When one or more failures are reclassified as `EXEMPT`, the report MUST place them after Skipped Rules in a separate Exempted Findings section. The section MUST contain exactly one table with `Rule`, `Status`, `File`, `Line`, and `Issue` columns. Each Issue value MUST be a concise one-line description. When the matching entry comes from the plugin repository's exemptions file and has a `reason`, ` (reason: <reason>)` MUST be appended to the Issue value.
 
-#### Scenario: Exempted finding has no expanded detail or reason
+#### Scenario: Exempted finding has no expanded detail or reason column
 
 - GIVEN one or more failures were reclassified as `EXEMPT`
 - WHEN the HTML report is generated
 - THEN exempted findings MUST NOT appear in the blocking Issue Summary
 - AND exempted findings MUST NOT receive `What's wrong`, `Code found`, or `Fix` blocks
-- AND the Exempted Findings table MUST NOT contain a `Reason` or `Exemption Reason` column because the exemption schema has no reason field
+- AND the Exempted Findings table MUST NOT contain a separate `Reason` or `Exemption Reason` column; an optional reason is shown only at the end of the Issue value
 
 ### Requirement: Report is written and opened safely
 

@@ -146,7 +146,7 @@ Add, update, or remove plugin validation rules.
 - **Interactive** — answers questions via VS Code dropdowns
 - **Document template** — paste a filled template from `Update-Template-Guide/plugin-rule-template-guide.md`
 
-Updates `thunder-plugin-rules.yaml` and keeps the rule counts and references in `thunder-plugin-review.prompt.md`, this README, the plugin rule catalog prompt, and the OpenSpec plugin spec and rule reference (`.github/openspec/changes/thunder-plugin-qa/specs/plugin/`) in sync.
+Updates `thunder-plugin-rules.yaml` and keeps the rule counts and references in `thunder-plugin-review.prompt.md`, this README, the plugin rule catalog prompt, the plugin rule template guide, and the OpenSpec plugin spec and rule reference (`.github/openspec/changes/thunder-plugin-qa/specs/plugin/`) in sync.
 
 ---
 
@@ -163,15 +163,17 @@ Add, update, or remove interface validation rules.
 - **Interactive** — answers questions via VS Code dropdowns
 - **Document template** — paste a filled template from `Update-Template-Guide/interface-rule-template-guide.md`
 
-Updates `thunder-interface-rules.yaml` and keeps the Quick Reference table and rule counts in `thunder-interface-review.prompt.md`, plus the OpenSpec interface spec and rule reference (`.github/openspec/changes/thunder-plugin-qa/specs/interface/`), in sync.
+Updates `thunder-interface-rules.yaml` and keeps the Quick Reference table and rule counts in `thunder-interface-review.prompt.md`, the rule counts in this README and the interface rule catalog prompt, the interface rule template guide, plus the OpenSpec interface spec and rule reference (`.github/openspec/changes/thunder-plugin-qa/specs/interface/`), in sync.
 
 ---
 
 ## `/thunder-plugin-rule-catalog` and `/thunder-interface-rule-catalog`
 
 Read-only, browsable HTML catalogs of every rule — for quickly seeing what a rule checks and whether
-it's currently exempted, without opening the raw YAML. Neither prompt writes to the exemptions file;
-use `exempt_manager.py` (below) for that.
+it's currently exempted, without opening the raw YAML. The plugin catalog reads the same exemptions as
+`/thunder-plugin-review`: every `Exemptions/thunder-plugin-exemptions.yaml` in the open workspace plus the
+older local file. The interface catalog reads the local interface file. Neither prompt writes to an
+exemptions file; use `exempt_manager.py` (below) for that.
 
 **Usage:**
 ```
@@ -210,7 +212,7 @@ reviewed with the plugin:
   search the repository for it. If none is found, nothing is exempted.
 - The CLI asks: *"Under which absolute path should the Exemptions folder be created?"* (or takes
   `--path`). The path must be absolute and must already exist; the CLI creates the `Exemptions` folder
-  and the file there. If the repository (found through its `.git` folder) already has the file somewhere
+  and the file there the first time it writes (`list` only reads and creates nothing). If the repository (found through its `.git` folder) already has the file somewhere
   else, that file is used instead, so a repository never gets a second one. If it already has more than
   one, the CLI stops and asks for them to be merged.
 
@@ -260,7 +262,7 @@ python PluginQualityAdvisor/exempt_manager.py --path C:\work\entservices-appgate
 ### Interface exemptions: local file
 
 Interface exemptions stay local and personal, in `PluginQualityAdvisor/Exemptions/thunder-interface-exemptions.local.yaml`
-(git-ignored), as before:
+(git-ignored), as before. They have a scope but no reason, so `--reason` is refused for the interface rule set:
 
 ```text
 python PluginQualityAdvisor/exempt_manager.py --rule-set interface list
@@ -275,8 +277,11 @@ Supported operations are `list`, `add`, `update`, `remove`, and `clear`. `add` t
 `--phase` or `--category` selector where that group exists in the selected rule set: for plugin rules,
 `--phase phase_6` covers every rule in the `phase_6_checkpoints` section and `--category concurrency` covers
 every holistic rule with that category; for interface rules, `--category core_rules` or
-`--category advisory_rules` covers that whole list. `add` needs `--scope`; `--reason` is optional. `update`
-changes the scope and/or the reason. Run `python PluginQualityAdvisor/exempt_manager.py --help` for the
+`--category advisory_rules` covers that whole list. `add` needs `--scope`; `--reason` is optional (plugin rules only). `update`
+changes the scope and/or the reason. `clear --scope NAME` takes that name out of every entry's scope
+(names compared without regard to case); an entry is deleted only when no names are left, so
+`clear --scope AppAction` on an entry scoped to `AppGateway, AppAction` keeps it for `AppGateway`, and
+`clear --scope global` deletes the global entries. Run `python PluginQualityAdvisor/exempt_manager.py --help` for the
 complete command syntax. The CLI does not manage exemptions through review replies.
 
 For read-only rule browsing, use `/thunder-plugin-rule-catalog` or `/thunder-interface-rule-catalog`
@@ -308,10 +313,10 @@ ThunderTools/PluginQualityAdvisor/
 +-- skills/
 |   +-- code-review/
 |       +-- SKILL.md                         (PQA steps for Copilot pull request review)
-+-- Exemptions/                              (git-ignored - local-only, never committed)
-|   +-- thunder-plugin-exemptions.local.yaml   (older local plugin exemptions, still read by /thunder-plugin-review)
++-- Exemptions/                              (local-only; *.local.yaml is git-ignored, never committed)
+|   +-- thunder-plugin-exemptions.local.yaml   (older local plugin exemptions, still read by /thunder-plugin-review and the plugin catalog)
 |   +-- thunder-interface-exemptions.local.yaml
-+-- Reports/
++-- Reports/                                 (generated, git-ignored)
     +-- plugin/
     |   +-- {PluginName}_{YYYY-MM-DD}.html
     +-- interface/

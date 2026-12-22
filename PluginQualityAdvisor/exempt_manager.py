@@ -364,16 +364,46 @@ def op_clear_all(path):
 
 
 def op_clear_by_scope(path, name):
+    """Take name out of every entry's scope (names compared without regard to case). An entry is
+    deleted only when no names are left in its scope, so the other plugins it names keep their exemption.
+    "global" deletes the entries whose scope is "global".
+    Returns (entries changed, entries deleted, entries remaining)."""
     entries = load_exemptions(path)
-    kept, removed = [], 0
+    wanted = name.strip().lower()
+    kept, changed, deleted = [], 0, 0
     for e in entries:
-        names = [e["scope"]] if isinstance(e["scope"], str) else e["scope"]
-        if name in names:
-            removed += 1
-        else:
+        if isinstance(e["scope"], str):
+            if e["scope"].lower() == wanted:
+                changed += 1
+                deleted += 1
+            else:
+                kept.append(e)
+            continue
+        left = [n for n in e["scope"] if n.lower() != wanted]
+        if len(left) == len(e["scope"]):
             kept.append(e)
+            continue
+        changed += 1
+        if left:
+            e["scope"] = left
+            kept.append(e)
+        else:
+            deleted += 1
     save_exemptions(path, kept)
-    return removed, len(kept)
+    return changed, deleted, len(kept)
+
+
+def clear_by_scope_message(name, changed, deleted, remaining):
+    if changed == 0:
+        return f'No exemption is scoped to "{name}". {remaining} remain.'
+    narrowed = changed - deleted
+    parts = []
+    if narrowed:
+        parts.append(f'removed "{name}" from the scope of {narrowed} exemption(s)')
+    if deleted:
+        parts.append(f"deleted {deleted} exemption(s) that had no other names left")
+    text = "; ".join(parts)
+    return f"{text[0].upper()}{text[1:]}. {remaining} remain."
 
 
 def op_clear_by_rule(path, rule_id):
@@ -483,8 +513,7 @@ def cmd_clear(args, path):
         count = op_clear_all(path)
         print(f"Cleared all {count} exemptions.")
     elif args.scope:
-        removed, remaining = op_clear_by_scope(path, args.scope)
-        print(f'Removed {removed} exemption(s) scoped to "{args.scope}". {remaining} remain.')
+        print(clear_by_scope_message(args.scope, *op_clear_by_scope(path, args.scope)))
     elif args.rule_id:
         removed, remaining = op_clear_by_rule(path, args.rule_id)
         print(f"Removed {removed} exemption entry(ies) for {args.rule_id}. {remaining} remain.")
@@ -606,7 +635,8 @@ def interactive_add(rule_set, path):
     except ValueError as e:
         print(f"Error: {e}")
         return
-    reason = ask_reason()
+    # Only the plugin repository file carries a reason; the interface review does not use one.
+    reason = ask_reason() if is_plugin_file(path) else None
 
     print()
     print("About to add:")
@@ -639,9 +669,13 @@ def interactive_update(path):
     except ValueError as e:
         print(f"Error: {e}")
         return
-    reason = ask_reason(entries[int(raw) - 1].get("reason")) or ""
-    entry = op_update(path, int(raw), scope, reason)
-    print(f"Updated #{raw}: {entry['value']} scope: {scope_display(scope)}; reason: {reason or '(none)'}")
+    if is_plugin_file(path):
+        reason = ask_reason(entries[int(raw) - 1].get("reason")) or ""
+        entry = op_update(path, int(raw), scope, reason)
+        print(f"Updated #{raw}: {entry['value']} scope: {scope_display(scope)}; reason: {reason or '(none)'}")
+    else:
+        entry = op_update(path, int(raw), scope)
+        print(f"Updated #{raw}: {entry['value']} scope: {scope_display(scope)}")
 
 
 def interactive_remove(path):
@@ -679,8 +713,7 @@ def interactive_clear(path):
             print("Cancelled.")
     elif choice == "2":
         name = input("Name/scope to clear: ").strip()
-        removed, remaining = op_clear_by_scope(path, name)
-        print(f'Removed {removed} exemption(s) scoped to "{name}". {remaining} remain.')
+        print(clear_by_scope_message(name, *op_clear_by_scope(path, name)))
     elif choice == "3":
         rid = input("Rule ID to clear: ").strip()
         removed, remaining = op_clear_by_rule(path, rid)
@@ -769,7 +802,7 @@ def build_parser():
     p_clear = sub.add_parser("clear", help="Clear exemptions")
     p_clear.add_argument("rule_id", nargs="?", help="Clear only entries for this rule ID")
     p_clear.add_argument("--all", action="store_true", help="Clear everything (asks to confirm)")
-    p_clear.add_argument("--scope", help="Clear only entries scoped to this name")
+    p_clear.add_argument("--scope", help="Remove this name from every entry's scope; an entry left with no names is deleted")
 
     return parser
 
@@ -885,8 +918,9 @@ def ask_exemptions_file():
             print(f"Error: {e}. Try again.")
 
 
-def exemptions_path(rule_set, plugin_path):
-    """The file to operate on: the plugin's own file for plugin rules, the local file for interfaces."""
+def exemptions_path(rule_set, plugin_path, create=True):
+    """The file to operate on: the plugin's own file for plugin rules, the local file for interfaces.
+    With create=False (a pure read such as `list`) a missing folder or file is not created."""
     if rule_set == "interface":
         if plugin_path:
             print("Error: --path is only used with the plugin rule set.", file=sys.stderr)
@@ -901,11 +935,15 @@ def exemptions_path(rule_set, plugin_path):
     else:
         path = ask_exemptions_file()
     path = one_file_per_repository(path)
-    try:
-        create_exemptions_file(path)
-    except OSError as e:
-        print(f"Error: could not create {path}: {e}", file=sys.stderr)
-        sys.exit(1)
+    if create:
+        try:
+            create_exemptions_file(path)
+        except OSError as e:
+            print(f"Error: could not create {path}: {e}", file=sys.stderr)
+            sys.exit(1)
+    elif not path.exists():
+        print(f"Exemptions file: {path} (not created yet)")
+        return path
     print(f"Exemptions file: {path}")
     return path
 
@@ -923,7 +961,11 @@ def main():
     # One-shot subcommands: keep defaulting to plugin when not specified,
     # since --rule-set is already available right there on the command line.
     args.rule_set = args.rule_set or "plugin"
-    path = exemptions_path(args.rule_set, args.plugin_path)
+    if args.rule_set == "interface" and getattr(args, "reason", None) is not None:
+        print("Error: --reason is only used with the plugin rule set (interface exemptions have no reason).",
+              file=sys.stderr)
+        sys.exit(1)
+    path = exemptions_path(args.rule_set, args.plugin_path, create=args.command != "list")
 
     if args.command == "list":
         cmd_list(args, path)

@@ -1,6 +1,6 @@
 ---
 name: code-review
-description: Thunder PluginQualityAdvisor (PQA) review for pull requests that change Thunder/WPEFramework plugin code. Use for every pull request review that touches files inside a folder containing Module.h. Loads the official PQA prompt and plugin rules from rdkcentral/ThunderTools and reports rule violations on changed lines.
+description: Thunder PluginQualityAdvisor (PQA) review for pull requests that change Thunder/WPEFramework plugin code. Use for every pull request review that touches files inside a folder containing Module.h. Loads the official PQA prompt and plugin rules from the ThunderTools repository and branch named in the pull request repository's copilot instructions, and reports rule violations on changed lines.
 ---
 
 # Thunder PluginQualityAdvisor (PQA) pull request review
@@ -11,8 +11,9 @@ such as `interfaces/`.
 
 ## 1. Load the official PQA prompt and rules (do not use memory)
 
-Use the GitHub MCP server (`get_file_contents`) to read these files from the public repository
-`rdkcentral/ThunderTools`, branch `master`:
+Use the GitHub MCP server (`get_file_contents`) to read these files from the same ThunderTools
+repository and branch you read this skill from. The pull request repository's
+`.github/copilot-instructions.md` names them, so each plugin repository can choose the branch:
 
 1. `PluginQualityAdvisor/Prompts/thunder-plugin-review.prompt.md`: the review methodology.
 2. `PluginQualityAdvisor/rules/thunder-plugin-rules.yaml`: the plugin rules.
@@ -22,7 +23,7 @@ reading until the end. Use every rule the YAML defines, in all of its sections, 
 of your own.
 
 If the files cannot be read, do not report any PQA findings. Say in the review overview that the PQA
-rules could not be loaded from rdkcentral/ThunderTools.
+rules could not be loaded, naming the repository and branch you tried.
 
 ## 2. Review the plugin the way the PQA prompt describes
 
@@ -77,13 +78,13 @@ repository.
 ## 4. Comment format (used by the PQA Validation summary)
 
 A separate "PQA Validation" comment is generated automatically by the
-`.github/workflows/pqa-validation-summary.yml` workflow from your inline comments. So every PQA
+repository's PQA Validation summary workflow from your inline comments. So every PQA
 finding must be its own inline review comment in this format:
 
     **PQA [Violation] rule_NN – <title> (Plugin Quality Advisor)**
     <one-sentence description of the problem>
     **Fix:** <one-sentence solution>
-    Refer: https://github.com/rdkcentral/ThunderTools/blob/master/PluginQualityAdvisor/rules/thunder-plugin-rules.yaml
+    Refer: https://github.com/<repository>/blob/<branch>/PluginQualityAdvisor/rules/thunder-plugin-rules.yaml
 
 - Line 1: `[Violation]`, `[Warning]` or `[Suggestion]`, the rule ID and a `<title>` of at most 45
   characters (a short action), always followed by ` (Plugin Quality Advisor)`. Nothing else goes on
@@ -91,6 +92,8 @@ finding must be its own inline review comment in this format:
 - Line 2: the problem. Line 3: `**Fix:**` with the solution, taken from the rule's fix guidance when it
   has some, otherwise derived from the rule and the code. The workflow uses lines 2 and 3 for the Issue
   and Solution columns.
+- Line 4: `Refer:` with the link to the rules file, using the repository and branch from section 1 in
+  place of `<repository>` and `<branch>`.
 - For a finding whose rule is exempted (section 2a), Line 1 uses `[Exempted Violation]`,
   `[Exempted Warning]` or `[Exempted Suggestion]` (the severity it would have had), and Line 2 ends with
   `(exempted: <reason>)`, or `(exempted)` when the entry has no reason.
