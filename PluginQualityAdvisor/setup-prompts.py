@@ -37,9 +37,10 @@ PQA_DIR_KEY = str(_SCRIPT_DIR).replace("\\", "/")
 
 # Every /thunder-* command: its prompt file name (without .prompt.md), argument hint, description and
 # auto-use text. Commands with auto-use text can also be started by Copilot when the user asks for that
-# in plain words ("review the DeviceInfo plugin"); the text tells Copilot when to use it. Commands
-# without it (None) run only when the user types the slash command, because they create or change
-# files (plugin skeletons, rule YAML files, reports).
+# in plain words ("review the DeviceInfo plugin"); the text tells Copilot when to use it. A command
+# with None instead runs only when the user types the slash command. Every command has auto-use text:
+# the ones that create or change files (generate, rule managers, catalogs) first ask the user in a
+# VS Code dialog, so starting one by mistake changes nothing.
 # A skill uses the description in its prompt file's front matter when there is one (see
 # prompt_description), so it never drifts from the prompt; the text here is only used for prompt
 # files without a front matter description.
@@ -54,17 +55,27 @@ COMMANDS = [
      "even if they do not type /thunder-interface-review."),
     ("thunder-generate-plugin", "",
      "Interactive Thunder plugin skeleton generator using PluginSkeletonGenerator.py — collects "
-     "parameters via VS Code dialogs and runs PSG in interactive mode.", None),
+     "parameters via VS Code dialogs and runs PSG in interactive mode.",
+     "Use it when the user asks to create, generate or scaffold a new Thunder plugin, even if they do "
+     "not type /thunder-generate-plugin."),
     ("thunder-plugin-rule-manager", "",
-     "Add, update, or remove Thunder plugin validation rules and keep related files in sync.", None),
+     "Add, update, or remove Thunder plugin validation rules and keep related files in sync.",
+     "Use it when the user asks to add, change or remove a Thunder plugin rule, even if they do not "
+     "type /thunder-plugin-rule-manager."),
     ("thunder-interface-rule-manager", "",
-     "Add, update, or remove Thunder interface validation rules and keep related files in sync.", None),
+     "Add, update, or remove Thunder interface validation rules and keep related files in sync.",
+     "Use it when the user asks to add, change or remove a Thunder interface rule, even if they do not "
+     "type /thunder-interface-rule-manager."),
     ("thunder-plugin-rule-catalog", "[--catalog | --exempted-catalog]",
      "Read-only, browsable HTML catalog of all plugin rules, or just the ones currently exempted. "
-     "Does not manage exemptions itself.", None),
+     "Does not manage exemptions itself.",
+     "Use it when the user asks to list, browse or see the Thunder plugin rules or the exempted ones, "
+     "even if they do not type /thunder-plugin-rule-catalog."),
     ("thunder-interface-rule-catalog", "[--catalog | --exempted-catalog]",
      "Read-only, browsable HTML catalog of all interface rules, or just the ones currently exempted. "
-     "Does not manage exemptions itself.", None),
+     "Does not manage exemptions itself.",
+     "Use it when the user asks to list, browse or see the Thunder interface rules or the exempted ones, "
+     "even if they do not type /thunder-interface-rule-catalog."),
 ]
 
 SLASH_COMMANDS = [f"/{name} {hint}".rstrip() for name, hint, _, _ in COMMANDS]

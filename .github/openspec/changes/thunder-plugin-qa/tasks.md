@@ -371,9 +371,9 @@
       default for new chats, which run agent skills but not prompt files)
       - Write ~/.copilot/skills/<command>/SKILL.md for all seven commands (PQA_SKILLS_DIR overrides); each
         skill only points to its prompt file, which stays the single source
-      - disable-model-invocation: false for the two review commands, so Copilot can also start them when the
-        user asks for a review in plain words; true for the other five (they create or change files), so they
-        run only when the user types the command
+      - disable-model-invocation: false, with a "use it when…" sentence in each description, so Copilot can
+        also start a command when the user asks for it in plain words (the commands that change files ask
+        the user in a VS Code dialog first)
       - Never overwrite a skill folder without the script's marker; switch skills that point to another
         PluginQualityAdvisor folder; skip and report a command whose prompt file is missing
       - Never rewrite a settings.json that is not plain JSON (comments or trailing commas): print the entry

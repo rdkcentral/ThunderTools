@@ -126,12 +126,9 @@ harnesses.
 - WHEN `setup-prompts.py` runs
 - THEN each `<command>/SKILL.md` MUST name the command, carry the description from the prompt file's front
   matter (or a built-in description when the prompt file has none) and the argument hint
-- AND the two review skills (`thunder-plugin-review`, `thunder-interface-review`) MUST set
-  `disable-model-invocation: false` and say in their description when to use them, so they also run when the
-  user asks for a review in plain words; in that case the body MUST tell Copilot to take the input from the
-  user's message and ask for it if it is missing
-- AND the other five skills MUST set `disable-model-invocation: true`, so they run only when the user types the
-  command, because they create or change files
+- AND every skill MUST set `disable-model-invocation: false` and say in its description when to use it, so it
+  also runs when the user asks for it in plain words; in that case the body MUST tell Copilot to take the input
+  from the user's message and ask for it if it is missing
 - AND its body MUST tell Copilot to read the absolute path of the matching prompt file in full and follow it,
   and give the `PluginQualityAdvisor` folder the prompt file refers to
 - AND rule and review logic MUST stay in the prompt files only, so updating ThunderTools updates the commands
