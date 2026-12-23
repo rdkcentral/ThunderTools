@@ -109,7 +109,8 @@ PluginSkeletonGenerator.py in interactive mode.
 
 ### Requirement: Setup script registers prompts with VS Code
 The `setup-prompts.py` script MUST modify VS Code settings.json to add
-`chat.promptFilesLocations` pointing to `ThunderTools/PluginQualityAdvisor/Prompts`.
+`chat.promptFilesLocations` pointing to `ThunderTools/PluginQualityAdvisor/Prompts`, and write one
+agent skill per command to `~/.copilot/skills` so the commands also work in Copilot harness chats.
 
 #### Scenario: Python cross-platform setup
 - GIVEN any OS with Python 3
@@ -121,6 +122,15 @@ The `setup-prompts.py` script MUST modify VS Code settings.json to add
 - WHEN it is run again
 - THEN it does not duplicate the settings entry
 - AND the backup is not overwritten
+#### Scenario: settings.json with comments or trailing commas
+- GIVEN a `settings.json` that is not plain JSON
+- WHEN the script runs
+- THEN it leaves the file untouched, prints the entry to add by hand, and exits with a non-zero status
+#### Scenario: Commands also work in Copilot harness chats
+- GIVEN a new chat in the Copilot harness, which runs agent skills but not prompt files
+- WHEN the script has been run
+- THEN `/thunder-interface-review` is available through the agent skill the script writes to
+  `~/.copilot/skills` (see the plugin spec, "Setup script writes agent skills for the Copilot harness")
 
 ---
 

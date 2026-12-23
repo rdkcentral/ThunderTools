@@ -45,8 +45,12 @@ automatically.
 
 **Setup script** (Python cross-platform)
 - `setup-prompts.py` registers prompt files with VS Code via `chat.promptFilesLocations` in settings.json
+  (Local harness) and writes one agent skill per command to `~/.copilot/skills` that points to the prompt
+  file (Copilot harness, the default for new chats), so the commands work in both kinds of chat
 - Works on Windows, macOS, and Linux (stdlib only, no dependencies)
-- Safe: creates timestamped backup, preserves existing settings, idempotent
+- Safe: creates timestamped backup, preserves existing settings, idempotent; never rewrites a settings.json
+  it cannot parse as plain JSON (prints the entry to add by hand instead) and never overwrites a skill it
+  did not create
 
 **YAML rule definitions** (loaded by prompts at runtime, not embedded)
 - `thunder-plugin-rules.yaml` — 85 unified rules (v3.3.0)
